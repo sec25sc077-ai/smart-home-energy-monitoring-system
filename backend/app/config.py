@@ -1,0 +1,141 @@
+"""Application configuration loaded from environment variables.
+
+Secrets are only ever read on the backend. The frontend receives boolean
+status flags (e.g. "AI assistant configured: yes/no"), never key material.
+"""
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+PROJECT_DIR = BACKEND_DIR.parent
+DATA_DIR = BACKEND_DIR / "data"
+MODEL_DIR = DATA_DIR / "models"
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+MODEL_DIR.mkdir(parents=True, exist_ok=True)
+
+# Load .env from backend/ first, then the repository root.
+load_dotenv(BACKEND_DIR / ".env")
+load_dotenv(PROJECT_DIR / ".env")
+
+
+def _float(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+class Settings:
+    """Runtime settings.
+
+    DATABASE_URL supports PostgreSQL (postgresql+psycopg://...) and falls back
+    to a local SQLite file when unset, so the prototype runs with zero services.
+    """
+
+    def __init__(self) -> None:
+        # An empty DATABASE_URL (as shipped in .env.example) must not break the app.
+        self.database_url: str = (
+            os.getenv("DATABASE_URL", "").strip()
+            or f"sqlite:///{(DATA_DIR / 'trustnet.db').as_posix()}"
+        )
+        self.gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
+        self.gemini_model: str = (
+            os.getenv("GEMINI_MODEL", "").strip() or "gemini-2.0-flash"
+        )
+        self.gemini_endpoint: str = os.getenv(
+            "GEMINI_ENDPOINT", "https://generativelanguage.googleapis.com/v1beta"
+        )
+        self.secret_key: str = os.getenv(
+            "SECRET_KEY", "dev-only-change-me-in-production"
+        )
+        self.frontend_origin: str = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+        self.extra_origins: list[str] = [
+            o.strip()
+            for o in os.getenv(
+                "EXTRA_ORIGINS", "http://127.0.0.1:5173,http://localhost:4173"
+            ).split(",")
+            if o.strip()
+        ]
+        self.environment: str = os.getenv("ENVIRONMENT", "development")
+
+        # Risk engine default weights (validated/configurable, see /api/settings).
+        self.weight_behaviour: float = _float("RISK_W_BEHAVIOUR", 0.35)
+        self.weight_graph: float = _float("RISK_W_GRAPH", 0.30)
+        self.weight_temporal: float = _float("RISK_W_TEMPORAL", 0.20)
+        self.weight_identity: float = _float("RISK_W_IDENTITY", 0.15)
+        self.risk_moderate: float = _float("RISK_THRESHOLD_MODERATE", 40.0)
+        self.risk_high: float = _float("RISK_THRESHOLD_HIGH", 60.0)
+        self.risk_critical: float = _float("RISK_THRESHOLD_CRITICAL", 78.0)
+        self.alert_threshold: float = _float("ALERT_THRESHOLD", 55.0)
+        self.if_contamination: float = _float("IF_CONTAMINATION", 0.06)
+        self.xgb_threshold: float = _float("XGB_THRESHOLD", 0.5)
+        self.autoencoder_enabled: bool = _bool("AUTOENCODER_ENABLED", False)
+        self.simulation_interval: float = _float("SIMULATION_INTERVAL_SECONDS", 2.5)
+        self.seed_transaction_count: int = _int("SEED_TRANSACTION_COUNT", 9000)
+
+    @property
+    def ai_configured(self) -> bool:
+        return bool(self.gemini_api_key)
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+    def public_config(self) -> dict:
+        return {
+            "environment": self.environment,
+            "database": "SQLite (local fallback)" if self.is_sqlite else "PostgreSQL",
+            "ai_configured": self.ai_configured,
+            "ai_model": self.gemini_model if self.ai_configured else None,
+            "frontend_origin": self.frontend_origin,
+        }
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
+
+# Default demo credentials are deliberately obvious and unused in production.
+DEMO_USERS = [
+    {
+        "email": "analyst@trustnet.demo",
+        "password": "analyst-demo-2026",
+        "name": "Ava Raman",
+        "role": "analyst",
+    },
+    {
+        "email": "senior@trustnet.demo",
+        "password": "senior-demo-2026",
+        "name": "Marcus Osei",
+        "role": "senior_analyst",
+    },
+    {
+        "email": "admin@trustnet.demo",
+        "password": "admin-demo-2026",
+        "name": "Iris Chen",
+        "role": "admin",
+    },
+]

@@ -1,0 +1,129 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-void text-paper font-body antialiased;
+    background-image:
+      radial-gradient(1200px 600px at 78% -10%, rgba(0, 200, 120, 0.12), transparent 60%),
+      radial-gradient(900px 500px at 5% 110%, rgba(22, 74, 54, 0.25), transparent 65%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: rgba(57, 255, 136, 0.25);
+    color: #e8f5ed;
+  }
+
+  ::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(57, 255, 136, 0.16);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(57, 255, 136, 0.3);
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+  }
+
+  input[type="range"] {
+    accent-color: #39ff88;
+  }
+}
+
+@layer components {
+  .glass {
+    @apply relative rounded-2xl border border-white/[0.06] bg-white/[0.025] shadow-panel backdrop-blur-xl;
+  }
+
+  .glass::before {
+    content: "";
+    @apply pointer-events-none absolute inset-0 rounded-2xl;
+    background: linear-gradient(160deg, rgba(232, 245, 237, 0.05), transparent 38%);
+  }
+
+  .grid-bg {
+    background-image:
+      linear-gradient(rgba(57, 255, 136, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(57, 255, 136, 0.045) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(circle at 50% 40%, black 30%, transparent 78%);
+  }
+
+  .label {
+    @apply font-mono text-[10px] uppercase tracking-[0.18em] text-mist;
+  }
+
+  .field {
+    @apply w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-paper outline-none transition placeholder:text-mist/60 focus:border-neon/50 focus:ring-2 focus:ring-neon/15;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider;
+  }
+
+  .table-head {
+    @apply font-mono text-[10px] uppercase tracking-[0.16em] text-mist;
+  }
+
+  .hover-row {
+    @apply transition-colors hover:bg-neon/[0.04];
+  }
+
+  .neon-divider {
+    background: linear-gradient(90deg, transparent, rgba(57, 255, 136, 0.35), transparent);
+    height: 1px;
+  }
+
+  .skeleton {
+    @apply rounded bg-white/[0.05];
+    background-image: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.02) 0px,
+      rgba(57, 255, 136, 0.08) 60px,
+      rgba(255, 255, 255, 0.02) 120px
+    );
+    background-size: 500px 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .grid-bg {
+    animation: none !important;
+  }
+}

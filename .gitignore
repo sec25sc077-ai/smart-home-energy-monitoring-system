@@ -1,0 +1,35 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/data/*.db
+backend/data/*.db-*
+backend/data/models/*.joblib
+backend/data/models/*.pt
+backend/data/models/metadata.json
+backend/data/autoencoder_report.json
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Secrets
+.env
+backend/.env
+*.pem
+*.key
+
+# Frontend dev config contains only a localhost URL, not a secret.
+!frontend/.env
+
+# Freebuff platform data (not part of this project)
+.freebuff/
+threads/
+
+# Misc
+.DS_Store
+Thumbs.db
+*.log
+screenshots/

@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: trustnet
+      POSTGRES_PASSWORD: trustnet
+      POSTGRES_DB: trustnet
+    volumes:
+      - trustnet_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trustnet -d trustnet"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://trustnet:trustnet@db:5432/trustnet
+      SECRET_KEY: ${SECRET_KEY:-local-docker-secret-change-me}
+      FRONTEND_ORIGIN: http://localhost:8080
+      EXTRA_ORIGINS: http://127.0.0.1:8080,http://localhost:5173
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      ENVIRONMENT: docker
+    ports:
+      - "8011:8011"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ""
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  trustnet_pgdata:

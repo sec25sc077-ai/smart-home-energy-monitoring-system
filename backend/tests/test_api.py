@@ -1,6 +1,13 @@
 """Integration tests for the Global TrustNet API."""
 from __future__ import annotations
 
+import os
+
+BOOTSTRAP = {
+    "email": os.environ["BOOTSTRAP_EMAIL"],
+    "password": os.environ["BOOTSTRAP_PASSWORD"],
+}
+
 
 def test_health(client):
     response = client.get("/api/health")
@@ -17,14 +24,11 @@ def test_login_and_rbac(client):
 
     bad = client.post(
         "/api/auth/login",
-        json={"email": "analyst@trustnet.demo", "password": "nope"},
+        json={**BOOTSTRAP, "password": "nope"},
     )
     assert bad.status_code == 401
 
-    ok = client.post(
-        "/api/auth/login",
-        json={"email": "analyst@trustnet.demo", "password": "analyst-demo-2026"},
-    )
+    ok = client.post("/api/auth/login", json=BOOTSTRAP)
     assert ok.status_code == 200
     assert ok.json()["user"]["role"] == "analyst"
 

@@ -6,17 +6,6 @@ import HoloGlobe from "../components/HoloGlobe";
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
-const DEMO_ACCOUNTS = [
-  { email: "analyst@trustnet.demo", password: "analyst-demo-2026", role: "Analyst", note: "investigate & explain" },
-  {
-    email: "senior@trustnet.demo",
-    password: "senior-demo-2026",
-    role: "Senior Analyst",
-    note: "close alerts & reset data",
-  },
-  { email: "admin@trustnet.demo", password: "admin-demo-2026", role: "Administrator", note: "risk weights & models" },
-];
-
 const DECOR_ROUTES = [
   { from: "United States", to: "United Kingdom", transactions: 42, volume: 3200000 },
   { from: "Singapore", to: "United Arab Emirates", transactions: 18, volume: 1200000 },
@@ -29,8 +18,8 @@ export default function LoginPage() {
   const { login, token, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState("analyst@trustnet.demo");
-  const [password, setPassword] = useState("analyst-demo-2026");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -90,7 +79,7 @@ export default function LoginPage() {
           </motion.h1>
           <p className="mt-5 max-w-lg text-sm leading-relaxed text-mist">
             Behavioural anomaly detection, graph fund-flow analysis and explainable risk scoring for
-            investigators. Built as a simulation—no real customer data, no automated enforcement.
+            investigators. Runs on a synthetic corpus—no real customer data, no automated enforcement.
           </p>
 
           <div className="mt-8 grid max-w-lg grid-cols-3 gap-3">
@@ -112,7 +101,7 @@ export default function LoginPage() {
         </div>
 
         <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-mist/60">
-        simulated environment · human review required · demo credentials only
+        authorized personnel only · all access audited · human review required
         </p>
       </section>
 
@@ -132,7 +121,7 @@ export default function LoginPage() {
             </div>
             <h2 className="mt-3 font-display text-xl font-medium text-paper">Investigator sign-in</h2>
             <p className="mt-1 text-xs text-mist">
-              Role-based prototype access. Credentials are seeded locally and are demo-only.
+              Role-based access. Sign in with the credentials issued to your operations account.
             </p>
 
             <form onSubmit={submit} className="mt-6 space-y-4">
@@ -171,37 +160,10 @@ export default function LoginPage() {
               </button>
             </form>
 
-            <div className="mt-6 border-t border-white/[0.07] pt-4">
-              <p className="label">demo roles</p>
-              <div className="mt-2 space-y-1.5">
-                {DEMO_ACCOUNTS.map((account) => (
-                  <button
-                    key={account.email}
-                    type="button"
-                    onClick={() => {
-                      setEmail(account.email);
-                      setPassword(account.password);
-                      setError(null);
-                    }}
-                    className="flex w-full items-center justify-between rounded-lg border border-white/[0.06] px-2.5 py-2 text-left transition hover:border-neon/30 hover:bg-neon/[0.04]"
-                  >
-                    <span>
-                      <span className="block text-[11px] text-paper">{account.role}</span>
-                      <span className="font-mono text-[9px] text-mist">{account.note}</span>
-                    </span>
-                    <span className="font-mono text-[9px] text-neon/70">use</span>
-                  </button>
-                ))}
-              </div>
-              <p className="mt-3 font-mono text-[9px] leading-relaxed text-mist/70">
-                demo passwords are printed above only to make the prototype explorable. Never reuse
-                demo credentials in production.
-              </p>
-            </div>
           </div>
 
           <p className="mt-5 text-center font-mono text-[9px] uppercase tracking-[0.2em] text-mist/60">
-            simulated data · no real banking connections
+            synthetic corpus · no real banking connections
           </p>
         </div>
       </section>

@@ -121,7 +121,7 @@ export default function SettingsPage() {
       const response = await api(ENDPOINTS.securityDemo, { method: "POST" });
       setDemo(response);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Security demo failed");
+      setError(err instanceof Error ? err.message : "Security self-check failed");
     } finally {
       setDemoLoading(false);
     }
@@ -246,7 +246,7 @@ export default function SettingsPage() {
 
           {!hasRole("admin") && (
             <p className="mt-3 text-[10px] text-amber/80">
-              Read-only: changing weights and thresholds requires the admin demo account.
+              Read-only: changing weights and thresholds requires the administrator role.
             </p>
           )}
           {saved && (
@@ -307,19 +307,19 @@ export default function SettingsPage() {
 
           <Panel
             title="Security primitives"
-            subtitle="Live demonstration on synthetic data"
+            subtitle="Live self-check on the synthetic corpus"
             action={
               <Button size="sm" variant="ghost" onClick={runDemo} disabled={demoLoading}>
                 {demoLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-                Run demo
+                Run self-check
               </Button>
             }
           >
             <ul className="space-y-1.5 text-[10px] text-mist">
               <li>• Passwords: PBKDF2-HMAC-SHA256, 210k iterations, per-user salt</li>
               <li>• Transactions: SHA-256 canonical payload integrity hash</li>
-              <li>• Signing demo: ECDSA P-256 / SHA-256</li>
-              <li>• Sensitive data at rest demo: AES-256-GCM</li>
+              <li>• Signing: ECDSA P-256 / SHA-256</li>
+              <li>• Sensitive data at rest: AES-256-GCM</li>
               <li>• RBAC: analyst → senior analyst → administrator</li>
             </ul>
             {demo && (
@@ -400,7 +400,7 @@ export default function SettingsPage() {
       <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3 text-[10px] leading-relaxed text-mist">
         API keys are read only by the FastAPI backend from environment variables. This interface never
         receives, stores or displays secret values. For production, terminate TLS at the edge, rotate
-        SECRET_KEY, disable demo users and connect a managed PostgreSQL instance.
+        SECRET_KEY, set a strong BOOTSTRAP_PASSWORD and connect a managed PostgreSQL instance.
       </div>
     </div>
   );

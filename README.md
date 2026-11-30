@@ -18,7 +18,7 @@ mock data and no connection to real banking systems.
 1. [Feature overview](#feature-overview)
 2. [Architecture](#architecture)
 3. [Quick start](#quick-start)
-4. [Demo accounts](#demo-accounts)
+4. [First account](#first-account)
 5. [Configuration](#configuration)
 6. [Gemini assistant setup](#gemini-assistant-setup)
 7. [Machine learning methodology](#machine-learning-methodology)
@@ -41,7 +41,7 @@ Nine screens, all wired to the live FastAPI backend:
 
 | Screen | What it does |
 | --- | --- |
-| **Login** | HMAC-signed session tokens, role-based access (analyst / senior analyst / admin), demo-only credentials |
+| **Login** | HMAC-signed session tokens, role-based access (analyst / senior analyst / admin), environment-provisioned credentials |
 | **Global overview** | Volume, accounts, open alerts, high-risk counts, risk distribution, daily activity chart, holographic globe with cross-border corridors, live detection stream over WebSocket |
 | **Transaction monitoring** | Server-side filters (country, amount, date range, risk band, type, free text), pagination, CSV export, transaction dossier with model evidence and integrity hash |
 | **Financial profiles** | KYC status, verified income/resources, personal baseline (mean, median/MAD, EWMA), history chart, anomaly gauge, recipient patterns, per-component scores |
@@ -49,7 +49,7 @@ Nine screens, all wired to the live FastAPI backend:
 | **Investigation centre** | Alert queue, component breakdown, model reasons, supporting transactions, mini network, AI summary, case notes, status workflow with RBAC |
 | **AI assistant** | Grounded chat over a selected alert/account, source badge (Gemini vs local fallback), visible context, safety rules |
 | **Model lab** | Real held-out metrics, confusion matrix, feature importance, calibration, dataset composition, autoencoder experiment, model registry |
-| **Settings** | Editable risk weights and thresholds, simulation interval, integration/database/model status, crypto demos, audit log |
+| **Settings** | Editable risk weights and thresholds, simulation interval, integration/database/model status, crypto self-checks, audit log |
 
 The backend also exposes a live simulation engine with eight scenarios (normal, high-value anomaly,
 splitting, rapid movement, multi-hop, circular, cross-border, legitimate high value) that writes real
@@ -68,7 +68,7 @@ backend/   FastAPI + Pydantic v2 + SQLAlchemy 2
       ├── services/    feature orchestration, risk scoring, synthetic generator, seed, simulation, assistant, settings
       ├── ml/          feature engineering, datasets, Isolation Forest, XGBoost, autoencoder, training pipeline
       ├── graph/       NetworkX graph, BFS/DFS, cycle detection, centrality, temporal sequences
-      ├── security/    PBKDF2, HMAC tokens, RBAC, SHA-256 integrity, ECDSA + AES-GCM demos
+      ├── security/    PBKDF2, HMAC tokens, RBAC, SHA-256 integrity, ECDSA + AES-GCM self-checks
       ├── models/      SQLAlchemy ORM
       └── data/        SQLite database + trained model artifacts
 ```
@@ -135,17 +135,21 @@ PYTHONPATH=. ../.venv/Scripts/python -m pytest
 
 ---
 
-## Demo accounts
+## First account
 
-Seeded locally, hashed with PBKDF2, intended for this prototype only.
+There are no built-in logins. The first account is created once, on startup, while the user table is
+empty, from environment variables (see `backend/.env.example`):
 
-| Role | Email | Password | Capabilities |
-| --- | --- | --- | --- |
-| Analyst | `analyst@trustnet.demo` | `analyst-demo-2026` | investigate, explain, simulate |
-| Senior analyst | `senior@trustnet.demo` | `senior-demo-2026` | plus alert status changes, dataset reset, audit log |
-| Administrator | `admin@trustnet.demo` | `admin-demo-2026` | plus risk weights, retraining |
+| Variable | Purpose |
+| --- | --- |
+| `BOOTSTRAP_EMAIL` | Sign-in address of the first account |
+| `BOOTSTRAP_PASSWORD` | Its password; if unset, one is generated and logged once |
+| `BOOTSTRAP_NAME` | Display name (default: *Platform Administrator*) |
+| `BOOTSTRAP_ROLE` | `analyst`, `senior_analyst` or `admin` (default: `admin`) |
 
-Never reuse these credentials or enable them in a production deployment.
+Passwords are stored as PBKDF2-HMAC-SHA256 hashes. Once any user exists the bootstrap step does
+nothing, so restarts and redeploys never recreate or reset accounts. Additional accounts are created
+by inserting a row with a password hash from `app.security.security.hash_password`.
 
 ---
 
@@ -393,8 +397,8 @@ Seeded deterministically with `scripts/seed.py` (same seed → same dataset).
 * Secrets are read only by the backend from environment variables; the frontend receives status flags
   only. `.env` and model binaries are git-ignored.
 
-For production: terminate TLS, rotate `SECRET_KEY`, disable demo users, move to PostgreSQL with
-least-privilege credentials, and place the API behind a gateway.
+For production: terminate TLS, rotate `SECRET_KEY`, set a strong `BOOTSTRAP_PASSWORD` before the
+first boot, move to PostgreSQL with least-privilege credentials, and place the API behind a gateway.
 
 ---
 
@@ -495,4 +499,5 @@ Confirm it took effect with `GET /api/settings` (`ai_configured: true`) or the S
 * The AI assistant explains stored evidence; it cannot recalculate scores and may fall back to
   deterministic templates.
 * No automated account blocking, reporting or enforcement is implemented by design.
-* Demo authentication, in-memory rate limiting and local file storage are prototype-grade.
+* Authentication is a single provisioned account without self-service reset; rate limiting is
+  in-memory and storage is local to the instance.

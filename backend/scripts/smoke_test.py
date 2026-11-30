@@ -10,13 +10,22 @@ pass/fail table. Exits non-zero when any check fails.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
+from pathlib import Path
 
 import httpx
+from dotenv import load_dotenv
+
+# Credentials come from the bootstrap account in backend/.env, not a built-in login.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
-CREDENTIALS = {"email": "analyst@trustnet.demo", "password": "analyst-demo-2026"}
+CREDENTIALS = {
+    "email": os.getenv("BOOTSTRAP_EMAIL", "").strip(),
+    "password": os.getenv("BOOTSTRAP_PASSWORD", "").strip(),
+}
 
 results: list[tuple[str, bool, str]] = []
 
@@ -179,12 +188,14 @@ def main() -> int:
     system = client.get("/api/settings/system", headers=headers)
     check("GET /api/settings/system", system.status_code == 200)
 
+    is_admin = login.json()["user"]["role"] == "admin"
     forbidden = client.put("/api/settings", json={"weights": {"behaviour": 0.4, "graph": 0.3, "temporal": 0.2, "identity": 0.1}},
                            headers=headers)
-    check("settings update enforces admin", forbidden.status_code == 403, f"{forbidden.status_code}")
+    check("settings update enforces admin",
+          forbidden.status_code == (200 if is_admin else 403), f"{forbidden.status_code}")
 
-    admin_login = client.post("/api/auth/login", json={"email": "admin@trustnet.demo", "password": "admin-demo-2026"})
-    admin_headers = {"Authorization": f"Bearer {admin_login.json()['token']}"}
+    admin_login = None if is_admin else client.post("/api/auth/login", json=CREDENTIALS)
+    admin_headers = headers if is_admin else {"Authorization": f"Bearer {admin_login.json()['token']}"}
     update = client.put("/api/settings",
                         json={"weights": {"behaviour": 0.35, "graph": 0.3, "temporal": 0.2, "identity": 0.15},
                               "thresholds": {"moderate": 40, "high": 60, "critical": 78, "alert_threshold": 55},

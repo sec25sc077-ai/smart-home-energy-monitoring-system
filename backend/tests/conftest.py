@@ -13,6 +13,12 @@ os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
 os.environ["SEED_TRANSACTION_COUNT"] = "1200"
 os.environ["SIMULATION_INTERVAL_SECONDS"] = "1"
 
+TEST_EMAIL = "qa.analyst@trustnet.test"
+TEST_PASSWORD = "qa-test-password"
+os.environ.setdefault("BOOTSTRAP_EMAIL", TEST_EMAIL)
+os.environ.setdefault("BOOTSTRAP_PASSWORD", TEST_PASSWORD)
+os.environ.setdefault("BOOTSTRAP_ROLE", "analyst")
+
 
 @pytest.fixture(scope="session")
 def client():
@@ -33,7 +39,7 @@ def client():
 def auth_headers(client):
     response = client.post(
         "/api/auth/login",
-        json={"email": "analyst@trustnet.demo", "password": "analyst-demo-2026"},
+        json={"email": os.environ["BOOTSTRAP_EMAIL"], "password": os.environ["BOOTSTRAP_PASSWORD"]},
     )
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['token']}"}

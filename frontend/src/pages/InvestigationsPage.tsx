@@ -464,7 +464,7 @@ export default function InvestigationsPage() {
                   </div>
                   {!hasRole("senior_analyst") && (
                     <p className="mt-2 text-[10px] text-mist">
-                      Status changes require a senior analyst role — sign in with the senior demo account to test this.
+                      Status changes require the senior analyst role, which your account does not hold.
                     </p>
                   )}
                   <div className="mt-4 space-y-2">

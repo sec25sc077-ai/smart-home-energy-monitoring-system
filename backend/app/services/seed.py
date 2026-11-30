@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import logging
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
 from sqlalchemy import delete, func
 from sqlalchemy.orm import Session
 
-from app.config import DEMO_USERS
+from app.config import settings
 from app.models import (
     Account,
     AuditLog,
@@ -27,23 +28,43 @@ logger = logging.getLogger("trustnet.seed")
 
 
 def ensure_users(db: Session) -> int:
-    created = 0
-    for demo in DEMO_USERS:
-        existing = db.query(User).filter(User.email == demo["email"]).first()
-        if existing is None:
-            db.add(
-                User(
-                    email=demo["email"],
-                    name=demo["name"],
-                    role=demo["role"],
-                    password_hash=hash_password(demo["password"]),
-                )
-            )
-            created += 1
-    if created:
-        db.commit()
-        logger.info("Created %d demo users", created)
-    return created
+    """Create the first account from BOOTSTRAP_EMAIL / BOOTSTRAP_PASSWORD.
+
+    Nothing is created once any user exists, so a real database is never
+    repopulated with seeded credentials on restart.
+    """
+    if db.query(User).count() > 0:
+        return 0
+    email = settings.bootstrap_email
+    if not email:
+        logger.warning(
+            "No users and no BOOTSTRAP_EMAIL set; sign-in is unavailable until one is configured."
+        )
+        return 0
+
+    password = settings.bootstrap_password
+    generated = not password
+    if generated:
+        password = secrets.token_urlsafe(18)
+
+    db.add(
+        User(
+            email=email,
+            name=settings.bootstrap_name,
+            role=settings.bootstrap_role,
+            password_hash=hash_password(password),
+        )
+    )
+    db.commit()
+    logger.info("Created bootstrap %s account %s", settings.bootstrap_role, email)
+    if generated:
+        logger.warning(
+            "BOOTSTRAP_PASSWORD was unset; generated one-time password for %s: %s "
+            "(set BOOTSTRAP_PASSWORD to choose your own)",
+            email,
+            password,
+        )
+    return 1
 
 
 def reset_transaction_data(db: Session) -> None:

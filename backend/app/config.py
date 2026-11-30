@@ -38,6 +38,10 @@ def _int(name: str, default: int) -> int:
         return default
 
 
+# Roles understood by the RBAC layer; the bootstrap account must use one of them.
+ROLES = ("analyst", "senior_analyst", "admin")
+
+
 def _bool(name: str, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -99,6 +103,17 @@ class Settings:
         self.simulation_interval: float = _float("SIMULATION_INTERVAL_SECONDS", 2.5)
         self.seed_transaction_count: int = _int("SEED_TRANSACTION_COUNT", 9000)
 
+        # First account, created only when the user table is empty. There are no
+        # built-in passwords: credentials come from the environment or are
+        # generated once and logged.
+        self.bootstrap_email: str = os.getenv("BOOTSTRAP_EMAIL", "").strip().lower()
+        self.bootstrap_password: str = os.getenv("BOOTSTRAP_PASSWORD", "").strip()
+        self.bootstrap_name: str = (
+            os.getenv("BOOTSTRAP_NAME", "").strip() or "Platform Administrator"
+        )
+        role = os.getenv("BOOTSTRAP_ROLE", "").strip().lower() or "admin"
+        self.bootstrap_role: str = role if role in ROLES else "admin"
+
     @property
     def ai_configured(self) -> bool:
         return bool(self.gemini_api_key)
@@ -123,25 +138,3 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
-
-# Default demo credentials are deliberately obvious and unused in production.
-DEMO_USERS = [
-    {
-        "email": "analyst@trustnet.demo",
-        "password": "analyst-demo-2026",
-        "name": "Ava Raman",
-        "role": "analyst",
-    },
-    {
-        "email": "senior@trustnet.demo",
-        "password": "senior-demo-2026",
-        "name": "Marcus Osei",
-        "role": "senior_analyst",
-    },
-    {
-        "email": "admin@trustnet.demo",
-        "password": "admin-demo-2026",
-        "name": "Iris Chen",
-        "role": "admin",
-    },
-]

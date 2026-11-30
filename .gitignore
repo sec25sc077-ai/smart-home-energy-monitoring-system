@@ -20,6 +20,7 @@ frontend/.vite/
 backend/.env
 *.pem
 *.key
+.secrets/
 
 # Frontend dev config contains only a localhost URL, not a secret.
 !frontend/.env

@@ -37,6 +37,11 @@ export function apiUrl(path: string): string {
 }
 
 export function websocketUrl(): string {
+  // Same-origin deployments (nginx/Docker, reverse proxy) need an absolute URL.
+  if (!API_BASE) {
+    const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${scheme}//${window.location.host}/ws/dashboard`;
+  }
   return `${API_BASE.replace(/^http/, "ws")}/ws/dashboard`;
 }
 
@@ -57,7 +62,8 @@ export async function api<T>(
   options: { method?: string; body?: unknown; params?: Query; signal?: AbortSignal } = {}
 ): Promise<T> {
   const { method = "GET", body, params, signal } = options;
-  const url = new URL(apiUrl(path));
+  // Resolve against the page origin so a same-origin (empty base) deployment works.
+  const url = new URL(apiUrl(path), window.location.origin);
   if (params) {
     Object.entries(params).forEach(([key, value]) => {
       if (value !== undefined && value !== null && value !== "") {

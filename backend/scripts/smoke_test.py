@@ -131,10 +131,16 @@ def main() -> int:
 
     start = client.post("/api/simulation/start", json={"scenario_pack": "suspicious"}, headers=headers)
     check("POST /api/simulation/start", start.status_code == 200, f"running={start.json().get('running')}")
-    time.sleep(4)
-    status = client.get("/api/simulation/status", headers=headers)
-    check("simulation generated transactions", status.status_code == 200 and status.json().get("generated", 0) >= 1,
-          f"generated={status.json().get('generated')}")
+    # A tick is only counted once its burst has been generated *and* scored, so poll
+    # instead of assuming the first tick lands inside a fixed window.
+    generated = 0
+    deadline = time.time() + 25
+    while time.time() < deadline and generated < 1:
+        time.sleep(1)
+        status = client.get("/api/simulation/status", headers=headers)
+        if status.status_code == 200:
+            generated = status.json().get("generated", 0) or 0
+    check("simulation generated transactions", generated >= 1, f"generated={generated}")
     pause = client.post("/api/simulation/pause", headers=headers)
     check("POST /api/simulation/pause", pause.status_code == 200 and pause.json().get("paused") is True)
     resume = client.post("/api/simulation/resume", headers=headers)

@@ -53,6 +53,8 @@ def ensure_users(db: Session) -> int:
             name=settings.bootstrap_name,
             role=settings.bootstrap_role,
             password_hash=hash_password(password),
+            # Provisioned out of band by whoever deploys the instance.
+            email_verified_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
     )
     db.commit()

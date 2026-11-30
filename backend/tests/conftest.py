@@ -18,6 +18,9 @@ TEST_PASSWORD = "qa-test-password"
 os.environ.setdefault("BOOTSTRAP_EMAIL", TEST_EMAIL)
 os.environ.setdefault("BOOTSTRAP_PASSWORD", TEST_PASSWORD)
 os.environ.setdefault("BOOTSTRAP_ROLE", "analyst")
+os.environ.setdefault("ALLOW_REGISTRATION", "true")
+os.environ.setdefault("REQUIRE_EMAIL_VERIFICATION", "true")
+os.environ.setdefault("OTP_RESEND_SECONDS", "0")
 
 
 @pytest.fixture(scope="session")

@@ -114,6 +114,31 @@ class Settings:
         role = os.getenv("BOOTSTRAP_ROLE", "").strip().lower() or "admin"
         self.bootstrap_role: str = role if role in ROLES else "admin"
 
+        # Sign-up, email verification and one-time codes.
+        self.registration_enabled: bool = _bool("ALLOW_REGISTRATION", True)
+        self.require_email_verification: bool = _bool("REQUIRE_EMAIL_VERIFICATION", True)
+        self.otp_ttl_minutes: int = _int("OTP_TTL_MINUTES", 10)
+        self.otp_max_attempts: int = _int("OTP_MAX_ATTEMPTS", 5)
+        self.otp_resend_seconds: int = _int("OTP_RESEND_SECONDS", 60)
+        self.mfa_issuer: str = os.getenv("MFA_ISSUER", "").strip() or "Global TrustNet"
+
+        # Outbound mail for verification and reset codes.
+        self.smtp_host: str = os.getenv("SMTP_HOST", "").strip()
+        self.smtp_port: int = _int("SMTP_PORT", 587)
+        self.smtp_user: str = os.getenv("SMTP_USER", "").strip()
+        self.smtp_password: str = os.getenv("SMTP_PASSWORD", "").strip()
+        self.smtp_from: str = os.getenv("SMTP_FROM", "").strip() or self.smtp_user
+        self.smtp_starttls: bool = _bool("SMTP_STARTTLS", True)
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from)
+
+    @property
+    def expose_development_codes(self) -> bool:
+        """Never echo codes back from a production deployment."""
+        return not self.smtp_configured and self.environment != "production"
+
     @property
     def ai_configured(self) -> bool:
         return bool(self.gemini_api_key)

@@ -70,13 +70,20 @@ def _unb64(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
-def create_token(subject: str, role: str, name: str) -> str:
+def create_token(
+    subject: str,
+    role: str,
+    name: str,
+    ttl_seconds: int | None = None,
+    scope: str = "session",
+) -> str:
     payload = {
         "sub": subject,
         "role": role,
         "name": name,
+        "scope": scope,
         "iat": int(time.time()),
-        "exp": int(time.time()) + TOKEN_TTL_SECONDS,
+        "exp": int(time.time()) + (ttl_seconds or TOKEN_TTL_SECONDS),
         "jti": secrets.token_hex(8),
     }
     body = _b64(json.dumps(payload, separators=(",", ":")).encode())
@@ -118,6 +125,13 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     payload = decode_token(credentials.credentials)
+    # Short-lived MFA challenge tokens must never authenticate a request.
+    if payload.get("scope", "session") != "session":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session token required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     user = db.query(User).filter(User.email == payload["sub"]).first()
     if user is None:
         raise HTTPException(status_code=401, detail="User no longer exists")

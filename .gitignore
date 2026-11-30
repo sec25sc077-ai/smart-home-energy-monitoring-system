@@ -33,3 +33,6 @@ threads/
 Thumbs.db
 *.log
 screenshots/
+
+# TypeScript incremental build cache
+*.tsbuildinfo

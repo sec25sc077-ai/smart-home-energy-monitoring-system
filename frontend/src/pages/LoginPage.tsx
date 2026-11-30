@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight, Fingerprint, Globe2, LockKeyhole, ShieldCheck, Sparkles } from "lucide-react";
 import HoloGlobe from "../components/HoloGlobe";
@@ -15,11 +15,13 @@ const DECOR_ROUTES = [
 ];
 
 export default function LoginPage() {
-  const { login, token, loading } = useAuth();
+  const { login, completeMfa, token, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaChallenge, setMfaChallenge] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,7 +34,15 @@ export default function LoginPage() {
     event.preventDefault();
     setError(null);
     try {
-      await login(email, password);
+      if (mfaChallenge) {
+        await completeMfa(mfaChallenge, mfaCode.trim());
+      } else {
+        const result = await login(email, password);
+        if (result.mfaRequired && result.challenge) {
+          setMfaChallenge(result.challenge);
+          return;
+        }
+      }
       const from = (location.state as { from?: string } | null)?.from;
       navigate(from && from !== "/login" ? from : "/", { replace: true });
     } catch (err) {
@@ -137,28 +147,78 @@ export default function LoginPage() {
                   required
                 />
               </div>
-              <div>
-                <label className="label" htmlFor="password">password</label>
-                <input
-                  id="password"
-                  type="password"
-                  autoComplete="current-password"
-                  className="field mt-1.5"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                />
-              </div>
+              {mfaChallenge ? (
+                <div>
+                  <label className="label" htmlFor="mfa-code">verification code</label>
+                  <input
+                    id="mfa-code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={6}
+                    placeholder="123456"
+                    className="field mt-1.5 text-center font-mono text-lg tracking-[0.4em]"
+                    value={mfaCode}
+                    onChange={(event) => setMfaCode(event.target.value.replace(/\D/g, ""))}
+                    required
+                  />
+                  <p className="mt-2 text-[10px] leading-relaxed text-mist">
+                    Two-factor authentication is enabled. Enter the current 6-digit code from your
+                    authenticator app.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMfaChallenge(null);
+                      setMfaCode("");
+                      setError(null);
+                    }}
+                    className="mt-1 font-mono text-[9px] uppercase tracking-[0.18em] text-mist hover:text-neon"
+                  >
+                    use a different account
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <label className="label" htmlFor="password">password</label>
+                  <input
+                    id="password"
+                    type="password"
+                    autoComplete="current-password"
+                    className="field mt-1.5"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                  />
+                </div>
+              )}
               {error && <ErrorNote message={error} />}
               <button
                 type="submit"
                 disabled={loading}
                 className="flex w-full items-center justify-center gap-2 rounded-lg bg-neon px-4 py-2.5 text-sm font-medium text-void shadow-[0_0_24px_-8px_rgba(57,255,136,0.8)] transition hover:bg-[#5affa0] disabled:opacity-50"
               >
-                {loading ? "Authenticating…" : "Enter operations console"}
+                {mfaChallenge
+                  ? loading
+                    ? "Verifying…"
+                    : "Verify and continue"
+                  : loading
+                    ? "Authenticating…"
+                    : "Enter operations console"}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
+
+            {!mfaChallenge && (
+              <div className="mt-4 flex items-center justify-between border-t border-white/[0.07] pt-3 font-mono text-[9px] uppercase tracking-[0.14em] text-mist">
+                <Link to="/register" className="hover:text-neon">
+                  create account
+                </Link>
+                <Link to="/forgot-password" className="hover:text-neon">
+                  forgot password
+                </Link>
+              </div>
+            )}
 
           </div>
 

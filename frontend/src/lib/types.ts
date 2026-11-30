@@ -4,6 +4,8 @@ export interface User {
   email: string;
   name: string;
   role: "analyst" | "senior_analyst" | "admin";
+  email_verified?: boolean;
+  mfa_enabled?: boolean;
 }
 
 export interface RiskReason {

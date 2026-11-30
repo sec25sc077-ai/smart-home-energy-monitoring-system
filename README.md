@@ -151,6 +151,25 @@ Passwords are stored as PBKDF2-HMAC-SHA256 hashes. Once any user exists the boot
 nothing, so restarts and redeploys never recreate or reset accounts. Additional accounts are created
 by inserting a row with a password hash from `app.security.security.hash_password`.
 
+### Email verification, password reset and two-factor
+
+* New accounts start unusable: `POST /api/auth/register` creates the user and emails a 6-digit code,
+  and `POST /api/auth/verify-email` must accept it before login succeeds. `POST /api/auth/resend-code`
+  issues another (throttled per address and purpose).
+* `POST /api/auth/forgot-password` issues a single-use reset code; `POST /api/auth/reset-password`
+  sets the new password and confirms the address at the same time. Unknown addresses get the same
+  response, so accounts cannot be enumerated.
+* Codes are generated with `secrets`, stored only as HMAC-SHA256 hashes, expire (10 minutes by
+  default), allow a bounded number of attempts and are consumed on success. Every step is audited.
+* Two-factor: `POST /api/auth/mfa/setup` (password required) returns a TOTP secret and `otpauth://`
+  URI for any authenticator app; `mfa/enable` confirms one code. Login then returns `mfa_required`
+  with a 5-minute challenge token that only `POST /api/auth/mfa/verify` accepts — the challenge cannot
+  be used as a session token, and the last accepted time step is stored so codes cannot be replayed.
+  Disabling needs the password plus a current code.
+* Without SMTP settings, codes are written to the server log so local development works. The API only
+  returns `dev_code` when SMTP is unconfigured **and** `ENVIRONMENT` is not `production`.
+* `ALLOW_REGISTRATION=false` closes self-service sign-up; existing accounts keep working.
+
 ---
 
 ## Configuration
@@ -173,6 +192,17 @@ these values.
 | `XGB_THRESHOLD` | 0.5 | XGBoost decision threshold |
 | `AUTOENCODER_ENABLED` | false | Runs the optional autoencoder experiment at startup |
 | `SIMULATION_INTERVAL_SECONDS` | 2.5 | Default simulation tick interval |
+| `SMTP_HOST` | empty | Mail server for codes; empty logs them instead |
+| `SMTP_PORT` | 587 | SMTP port |
+| `SMTP_USER` / `SMTP_PASSWORD` | empty | SMTP credentials |
+| `SMTP_FROM` | `SMTP_USER` | Sender address |
+| `SMTP_STARTTLS` | true | Upgrade the SMTP connection with STARTTLS |
+| `ALLOW_REGISTRATION` | true | Self-service sign-up |
+| `REQUIRE_EMAIL_VERIFICATION` | true | Block login until the email code is accepted |
+| `OTP_TTL_MINUTES` | 10 | Code lifetime |
+| `OTP_MAX_ATTEMPTS` | 5 | Wrong guesses before a code is burnt |
+| `OTP_RESEND_SECONDS` | 60 | Minimum gap between code requests |
+| `MFA_ISSUER` | `Global TrustNet` | Label shown in authenticator apps |
 
 PostgreSQL is supported but requires `psycopg` (included in `requirements.txt`).
 
@@ -366,14 +396,22 @@ All endpoints require `Authorization: Bearer <token>` except `/api/health` and `
 | GET | `/api/settings/audit-logs` | Audit trail (senior analyst+) |
 | GET | `/api/settings/system` | Integration and security status |
 | POST | `/api/settings/security/demo` | SHA-256 / ECDSA / AES-GCM demonstration |
+| POST | `/api/auth/register` | Self-service sign-up, sends verification code |
+| POST | `/api/auth/verify-email` | Confirm code, returns a session |
+| POST | `/api/auth/resend-code` | New verification or reset code (throttled) |
+| POST | `/api/auth/forgot-password` | Issue a reset code |
+| POST | `/api/auth/reset-password` | Reset the password with a code |
+| POST | `/api/auth/mfa/setup\|enable\|disable` | TOTP enrolment and teardown |
+| POST | `/api/auth/mfa/verify` | Complete a login challenge |
 | WS | `/ws/dashboard` | Simulation and dataset events |
 
 ---
 
 ## Database schema
 
-`users`, `accounts`, `financial_profiles`, `transactions`, `recipients`, `risk_alerts`,
-`risk_assessments`, `investigations`, `model_versions`, `audit_logs`, `system_settings`.
+`users`, `one_time_codes`, `accounts`, `financial_profiles`, `transactions`, `recipients`,
+`risk_alerts`, `risk_assessments`, `investigations`, `model_versions`, `audit_logs`,
+`system_settings`.
 
 Primary and foreign keys, indexes on sender/receiver/time, alert creation time and assessment
 account/time. Model outputs live in `risk_assessments` and `risk_alerts`, never overwriting raw

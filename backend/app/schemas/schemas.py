@@ -23,12 +23,80 @@ class UserOut(ORMModel):
     email: str
     name: str
     role: str
+    email_verified: bool = False
+    mfa_enabled: bool = False
 
 
 class LoginResponse(BaseModel):
-    token: str
+    token: str | None = None
     user: UserOut
-    expires_in: int
+    expires_in: int = 0
+    mfa_required: bool = False
+    challenge: str | None = None
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=200)
+    name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=10, max_length=200)
+
+    @field_validator("email")
+    @classmethod
+    def _email_shape(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if "@" not in cleaned or cleaned.startswith("@") or cleaned.endswith("@"):
+            raise ValueError("Enter a valid email address")
+        return cleaned
+
+
+class AuthMessage(BaseModel):
+    message: str
+    delivery: str | None = None
+    dev_code: str | None = None
+
+
+class VerifyEmailRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=200)
+    code: str = Field(min_length=4, max_length=10)
+
+
+class ResendCodeRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=200)
+    purpose: Literal["email_verify", "password_reset"] = "email_verify"
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=200)
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=200)
+    code: str = Field(min_length=4, max_length=10)
+    new_password: str = Field(min_length=10, max_length=200)
+
+
+class MfaChallengeRequest(BaseModel):
+    challenge: str = Field(min_length=10, max_length=4000)
+    code: str = Field(min_length=6, max_length=10)
+
+
+class MfaSetupRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=200)
+
+
+class MfaSetupResponse(BaseModel):
+    secret: str
+    otpauth_uri: str
+    mfa_enabled: bool
+
+
+class MfaEnableRequest(BaseModel):
+    code: str = Field(min_length=6, max_length=10)
+
+
+class MfaDisableRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=200)
+    code: str = Field(min_length=6, max_length=10)
 
 
 # --------------------------------------------------------------------------- #

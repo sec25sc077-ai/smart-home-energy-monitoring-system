@@ -4,6 +4,7 @@ from app.models.models import (  # noqa: F401
     FinancialProfile,
     Investigation,
     ModelVersion,
+    OneTimeCode,
     Recipient,
     RiskAlert,
     RiskAssessment,

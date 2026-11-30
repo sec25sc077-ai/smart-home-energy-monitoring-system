@@ -65,6 +65,13 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [demo, setDemo] = useState<any>(null);
   const [demoLoading, setDemoLoading] = useState(false);
+  const [mfaEnabled, setMfaEnabled] = useState(Boolean(user?.mfa_enabled));
+  const [mfaSecret, setMfaSecret] = useState<string | null>(null);
+  const [mfaUri, setMfaUri] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaPassword, setMfaPassword] = useState("");
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaMessage, setMfaMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -112,6 +119,59 @@ export default function SettingsPage() {
       setError(err instanceof Error ? err.message : "Unable to save settings");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const startMfa = async () => {
+    setMfaBusy(true);
+    setMfaMessage(null);
+    try {
+      const response = await api<{ secret: string; otpauth_uri: string }>(ENDPOINTS.mfaSetup, {
+        method: "POST",
+        body: { password: mfaPassword },
+      });
+      setMfaSecret(response.secret);
+      setMfaUri(response.otpauth_uri);
+      setMfaMessage("Add the key to your authenticator app, then confirm a generated code.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start MFA setup");
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const enableMfa = async () => {
+    setMfaBusy(true);
+    try {
+      await api(ENDPOINTS.mfaEnable, { method: "POST", body: { code: mfaCode.trim() } });
+      setMfaEnabled(true);
+      setMfaSecret(null);
+      setMfaUri(null);
+      setMfaCode("");
+      setMfaPassword("");
+      setMfaMessage("Two-factor authentication is now required at sign-in.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not enable MFA");
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const disableMfa = async () => {
+    setMfaBusy(true);
+    try {
+      await api(ENDPOINTS.mfaDisable, {
+        method: "POST",
+        body: { password: mfaPassword, code: mfaCode.trim() },
+      });
+      setMfaEnabled(false);
+      setMfaCode("");
+      setMfaPassword("");
+      setMfaMessage("Two-factor authentication disabled.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not disable MFA");
+    } finally {
+      setMfaBusy(false);
     }
   };
 
@@ -302,6 +362,88 @@ export default function SettingsPage() {
                   {system?.dataset?.train_rows ?? "—"} train rows
                 </span>
               </div>
+            </div>
+          </Panel>
+
+          <Panel
+            title="Multi-factor authentication"
+            subtitle={mfaEnabled ? "Authenticator app active" : "Optional authenticator-app second factor"}
+          >
+            <div className="space-y-2.5 text-[11px]">
+              <div className="flex items-center gap-2">
+                {mfaEnabled ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-neon" />
+                ) : (
+                  <XCircle className="h-3.5 w-3.5 text-amber" />
+                )}
+                <span className="text-paper">TOTP · RFC 6238</span>
+                <span className="ml-auto font-mono text-[10px] text-mist">
+                  {mfaEnabled ? "enabled" : "disabled"}
+                </span>
+              </div>
+
+              {mfaEnabled ? (
+                <div className="space-y-2">
+                  <input
+                    type="password"
+                    className="field py-1 text-xs"
+                    placeholder="current password"
+                    autoComplete="current-password"
+                    value={mfaPassword}
+                    onChange={(event) => setMfaPassword(event.target.value)}
+                  />
+                  <input
+                    className="field py-1 text-center font-mono text-xs tracking-[0.3em]"
+                    placeholder="6-digit code"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={mfaCode}
+                    onChange={(event) => setMfaCode(event.target.value.replace(/\D/g, ""))}
+                  />
+                  <Button size="sm" variant="ghost" onClick={disableMfa} disabled={mfaBusy || !mfaPassword || mfaCode.length !== 6}>
+                    Disable MFA
+                  </Button>
+                </div>
+              ) : mfaSecret ? (
+                <div className="space-y-2">
+                  <p className="text-[10px] leading-relaxed text-mist">
+                    Add this key to your authenticator app, then enter the generated code.
+                  </p>
+                  <code className="block break-all rounded-md border border-white/[0.06] bg-black/40 p-2 font-mono text-[10px] text-neon/80">
+                    {mfaSecret}
+                  </code>
+                  <p className="break-all font-mono text-[9px] text-mist/70">{mfaUri}</p>
+                  <input
+                    className="field py-1 text-center font-mono text-xs tracking-[0.3em]"
+                    placeholder="6-digit code"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={mfaCode}
+                    onChange={(event) => setMfaCode(event.target.value.replace(/\D/g, ""))}
+                  />
+                  <Button size="sm" variant="ghost" onClick={enableMfa} disabled={mfaBusy || mfaCode.length !== 6}>
+                    Verify and enable
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[10px] leading-relaxed text-mist">
+                    Requires your current password. Sign-in will then also ask for a 6-digit code.
+                  </p>
+                  <input
+                    type="password"
+                    className="field py-1 text-xs"
+                    placeholder="current password"
+                    autoComplete="current-password"
+                    value={mfaPassword}
+                    onChange={(event) => setMfaPassword(event.target.value)}
+                  />
+                  <Button size="sm" variant="ghost" onClick={startMfa} disabled={mfaBusy || !mfaPassword}>
+                    Set up MFA
+                  </Button>
+                </div>
+              )}
+              {mfaMessage && <p className="text-[10px] text-neon">{mfaMessage}</p>}
             </div>
           </Panel>
 

@@ -450,9 +450,39 @@ No remote is configured and no credentials are stored in this workspace, so push
 the account owner. Before publishing, confirm `.env` is untracked, `SECRET_KEY` is not a real secret,
 and `backend/data/*.db` / trained artifacts remain ignored.
 
-For a hosted demo, the backend needs a Python runtime (Render, Railway, Fly.io, a VM) and PostgreSQL;
-the frontend is a static Vite build. Cloudflare Workers/Sites cannot run this Python/Scikit-learn
-stack.
+GitHub hosts the source, not the running app: GitHub Pages serves static files only, so it cannot run
+the FastAPI service, the models or the WebSocket feed. A public deployment needs a Python host plus
+PostgreSQL; the frontend is a static Vite build and can sit on the same host or any static host.
+
+### Deploying with Render
+
+The repository includes `render.yaml`, a Render Blueprint that provisions the API, the static site and
+an optional PostgreSQL database in one step:
+
+1. Push the repository to GitHub (steps above).
+2. In Render: **New → Blueprint**, pick the repository. Render reads `render.yaml`.
+3. Fill the values it prompts for (`sync: false`):
+   - `GEMINI_API_KEY` — optional, see below. Leave blank to keep the local explainer.
+   - `FRONTEND_ORIGIN` — the static site URL once it exists, e.g. `https://trustnet-web.onrender.com`.
+   - `VITE_API_URL` — the API URL, e.g. `https://trustnet-api.onrender.com`, then trigger a redeploy of
+     `trustnet-web` so the build picks it up.
+4. Open the API's `/api/health`; the first boot seeds synthetic data and trains the models, so expect
+   a slow start. `SECRET_KEY` is generated automatically and never committed.
+
+`DATABASE_URL` is injected from the managed database; `postgresql://` URLs are rewritten to the
+`psycopg` 3 driver at startup. On free tiers the service sleeps when idle and the filesystem is
+ephemeral, so PostgreSQL (not SQLite) is required for data to survive a restart.
+
+### Where the Gemini key goes
+
+Get a key from Google AI Studio (https://aistudio.google.com/apikey → *Create API key*), then:
+
+- **Locally:** `GEMINI_API_KEY=...` in `backend/.env` (gitignored), restart uvicorn.
+- **Hosted:** the `GEMINI_API_KEY` environment variable in the Render service settings.
+
+It is read only by the backend (`app/config.py`) and sent only to Google. Never place it in
+`frontend/`, `VITE_*` variables, or any committed file: Vite inlines those into the browser bundle.
+Confirm it took effect with `GET /api/settings` (`ai_configured: true`) or the Settings page.
 
 ---
 

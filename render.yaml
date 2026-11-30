@@ -1,0 +1,56 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+#
+# Two services plus a database:
+#   trustnet-api  - FastAPI + scikit-learn/XGBoost, seeded and trained on first boot
+#   trustnet-web  - static Vite build of the operations console
+#   trustnet-db   - managed PostgreSQL
+#
+# Values marked `sync: false` are prompted for in the Render dashboard and must not
+# be committed. GEMINI_API_KEY is optional: without it the assistant uses the
+# deterministic local explainer.
+databases:
+  - name: trustnet-db
+    databaseName: trustnet
+    user: trustnet
+    plan: free
+
+services:
+  - type: web
+    name: trustnet-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trustnet-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.0-flash
+      - key: FRONTEND_ORIGIN
+        sync: false
+
+  - type: web
+    name: trustnet-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

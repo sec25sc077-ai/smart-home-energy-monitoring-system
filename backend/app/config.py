@@ -54,9 +54,15 @@ class Settings:
 
     def __init__(self) -> None:
         # An empty DATABASE_URL (as shipped in .env.example) must not break the app.
+        raw_url = os.getenv("DATABASE_URL", "").strip()
+        # Managed hosts (Render, Heroku, Railway) hand out libpq-style URLs, which
+        # SQLAlchemy would route to psycopg2. This project ships psycopg 3.
+        for prefix in ("postgres://", "postgresql://"):
+            if raw_url.startswith(prefix):
+                raw_url = "postgresql+psycopg://" + raw_url[len(prefix):]
+                break
         self.database_url: str = (
-            os.getenv("DATABASE_URL", "").strip()
-            or f"sqlite:///{(DATA_DIR / 'trustnet.db').as_posix()}"
+            raw_url or f"sqlite:///{(DATA_DIR / 'trustnet.db').as_posix()}"
         )
         self.gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
         self.gemini_model: str = (

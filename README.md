@@ -166,8 +166,11 @@ by inserting a row with a password hash from `app.security.security.hash_passwor
   with a 5-minute challenge token that only `POST /api/auth/mfa/verify` accepts — the challenge cannot
   be used as a session token, and the last accepted time step is stored so codes cannot be replayed.
   Disabling needs the password plus a current code.
-* Without SMTP settings, codes are written to the server log so local development works. The API only
-  returns `dev_code` when SMTP is unconfigured **and** `ENVIRONMENT` is not `production`.
+* Mail is sent over an HTTPS API, never SMTP: free instances on Render and similar hosts cannot reach
+  outbound SMTP ports (25, 465, 587). SMTP2GO, Mailjet, SendGrid and Brevo are all supported; set the
+  credential for any one of them and it becomes the active provider. Without a provider the code is
+  written to the server log so local development works. The API only returns `dev_code` when no
+  provider is configured **and** `ENVIRONMENT` is not `production`.
 * `ALLOW_REGISTRATION=false` closes self-service sign-up; existing accounts keep working.
 
 ---
@@ -192,10 +195,13 @@ these values.
 | `XGB_THRESHOLD` | 0.5 | XGBoost decision threshold |
 | `AUTOENCODER_ENABLED` | false | Runs the optional autoencoder experiment at startup |
 | `SIMULATION_INTERVAL_SECONDS` | 2.5 | Default simulation tick interval |
-| `BREVO_API_KEY` | (set via Render env) | Brevo API key for sending verification emails |
-  | `BREVO_SENDER_EMAIL` | (set via Render env) | Verified Brevo sender email address |
-  | `BREVO_SENDER_NAME` | `Global TrustNet` | Display name for outgoing emails |
-
+| `EMAIL_PROVIDER` | auto | Forces `smtp2go`, `mailjet`, `sendgrid` or `brevo`; otherwise the first configured provider is used |
+| `EMAIL_FROM` | empty | Verified sender address at the active provider |
+| `EMAIL_FROM_NAME` | `Global TrustNet` | Display name on outgoing mail |
+| `SMTP2GO_API_KEY` | empty | SMTP2GO API key |
+| `MAILJET_API_KEY` / `MAILJET_API_SECRET` | empty | Mailjet API key and secret |
+| `SENDGRID_API_KEY` | empty | SendGrid API key |
+| `BREVO_API_KEY` | empty | Brevo API key (needs transactional sending activated by Brevo support) |
 | `ALLOW_REGISTRATION` | true | Self-service sign-up |
 | `REQUIRE_EMAIL_VERIFICATION` | true | Block login until the email code is accepted |
 | `OTP_TTL_MINUTES` | 10 | Code lifetime |
@@ -507,6 +513,9 @@ an optional PostgreSQL database in one step:
    - `FRONTEND_ORIGIN` — the static site URL once it exists, e.g. `https://trustnet-web.onrender.com`.
    - `VITE_API_URL` — the API URL, e.g. `https://trustnet-api.onrender.com`, then trigger a redeploy of
      `trustnet-web` so the build picks it up.
+   - `EMAIL_FROM` and one provider credential (`SMTP2GO_API_KEY`, or `MAILJET_API_KEY` +
+     `MAILJET_API_SECRET`, or `SENDGRID_API_KEY`) so verification codes can be delivered. Leave them
+     empty and codes only reach the server log.
 4. Open the API's `/api/health`; the first boot seeds synthetic data and trains the models, so expect
    a slow start. `SECRET_KEY` is generated automatically and never committed.
 

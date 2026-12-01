@@ -50,12 +50,24 @@ services:
         value: true
       - key: REQUIRE_EMAIL_VERIFICATION
         value: true
+      # Outbound mail goes over an HTTPS API: free instances cannot reach SMTP
+      # ports. Add the credential for any one provider and it is used automatically.
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: Global TrustNet
+      - key: SMTP2GO_API_KEY
+        sync: false
+      - key: MAILJET_API_KEY
+        sync: false
+      - key: MAILJET_API_SECRET
+        sync: false
+      - key: SENDGRID_API_KEY
+        sync: false
       - key: BREVO_API_KEY
         sync: false
-      - key: BREVO_SENDER_EMAIL
-        sync: false
-      - key: BREVO_SENDER_NAME
-        value: Global TrustNet
 
   - type: web
     name: trustnet-web

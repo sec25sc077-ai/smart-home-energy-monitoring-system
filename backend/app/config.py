@@ -122,21 +122,63 @@ class Settings:
         self.otp_resend_seconds: int = _int("OTP_RESEND_SECONDS", 60)
         self.mfa_issuer: str = os.getenv("MFA_ISSUER", "").strip() or "Global TrustNet"
 
-        # Outbound mail for verification and reset codes (Brevo HTTP API).
-        self.brevo_api_key: str = os.getenv("BREVO_API_KEY", "").strip()
-        self.brevo_sender_email: str = os.getenv("BREVO_SENDER_EMAIL", "").strip()
-        self.brevo_sender_name: str = (
-            os.getenv("BREVO_SENDER_NAME", "").strip() or "Global TrustNet"
+        # Outbound mail for verification and reset codes. Every provider below is a
+        # plain HTTPS API, because managed hosts commonly block outbound SMTP ports.
+        self.email_provider_override: str = (
+            os.getenv("EMAIL_PROVIDER", "").strip().lower()
         )
+        # One verified sender address is reused by whichever provider is active.
+        self.mail_from: str = (
+            os.getenv("EMAIL_FROM", "").strip()
+            or os.getenv("BREVO_SENDER_EMAIL", "").strip()
+        )
+        self.mail_from_name: str = (
+            os.getenv("EMAIL_FROM_NAME", "").strip()
+            or os.getenv("BREVO_SENDER_NAME", "").strip()
+            or "Global TrustNet"
+        )
+        self.smtp2go_api_key: str = os.getenv("SMTP2GO_API_KEY", "").strip()
+        self.mailjet_api_key: str = os.getenv("MAILJET_API_KEY", "").strip()
+        self.mailjet_api_secret: str = os.getenv("MAILJET_API_SECRET", "").strip()
+        self.sendgrid_api_key: str = os.getenv("SENDGRID_API_KEY", "").strip()
+        self.brevo_api_key: str = os.getenv("BREVO_API_KEY", "").strip()
 
     @property
-    def brevo_configured(self) -> bool:
-        return bool(self.brevo_api_key and self.brevo_sender_email)
+    def email_provider(self) -> str | None:
+        """Active provider, or None when no usable credential is configured.
+
+        EMAIL_PROVIDER forces a choice; otherwise the first provider with complete
+        credentials wins, so adding a key is enough to switch provider.
+        """
+        configured = [
+            name
+            for name, ready in (
+                ("smtp2go", bool(self.smtp2go_api_key and self.mail_from)),
+                (
+                    "mailjet",
+                    bool(self.mailjet_api_key and self.mailjet_api_secret and self.mail_from),
+                ),
+                ("sendgrid", bool(self.sendgrid_api_key and self.mail_from)),
+                ("brevo", bool(self.brevo_api_key and self.mail_from)),
+            )
+            if ready
+        ]
+        if self.email_provider_override:
+            return (
+                self.email_provider_override
+                if self.email_provider_override in configured
+                else None
+            )
+        return configured[0] if configured else None
+
+    @property
+    def email_configured(self) -> bool:
+        return self.email_provider is not None
 
     @property
     def expose_development_codes(self) -> bool:
         """Never echo codes back from a production deployment."""
-        return not self.brevo_configured and self.environment != "production"
+        return not self.email_configured and self.environment != "production"
 
     @property
     def ai_configured(self) -> bool:

@@ -122,22 +122,20 @@ class Settings:
         self.otp_resend_seconds: int = _int("OTP_RESEND_SECONDS", 60)
         self.mfa_issuer: str = os.getenv("MFA_ISSUER", "").strip() or "Global TrustNet"
 
-        # Outbound mail for verification and reset codes.
-        self.smtp_host: str = os.getenv("SMTP_HOST", "").strip()
-        self.smtp_port: int = _int("SMTP_PORT", 587)
-        self.smtp_user: str = os.getenv("SMTP_USER", "").strip()
-        self.smtp_password: str = os.getenv("SMTP_PASSWORD", "").strip()
-        self.smtp_from: str = os.getenv("SMTP_FROM", "").strip() or self.smtp_user
-        self.smtp_starttls: bool = _bool("SMTP_STARTTLS", True)
+        # Outbound mail for verification and reset codes (Resend HTTP API).
+        self.resend_api_key: str = os.getenv("RESEND_API_KEY", "").strip()
+        self.resend_from: str = (
+            os.getenv("RESEND_FROM", "").strip() or "onboarding@resend.dev"
+        )
 
     @property
-    def smtp_configured(self) -> bool:
-        return bool(self.smtp_host and self.smtp_from)
+    def resend_configured(self) -> bool:
+        return bool(self.resend_api_key)
 
     @property
     def expose_development_codes(self) -> bool:
         """Never echo codes back from a production deployment."""
-        return not self.smtp_configured and self.environment != "production"
+        return not self.resend_configured and self.environment != "production"
 
     @property
     def ai_configured(self) -> bool:

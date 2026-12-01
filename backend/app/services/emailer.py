@@ -1,6 +1,6 @@
 """Delivery of one-time codes.
 
-Uses SMTP when configured (SMTP_HOST / SMTP_FROM). With no SMTP settings the
+Uses Resend HTTP API when configured (RESEND_API_KEY). With no API key the
 code is written to the server log instead, so local development works without
 a mail provider; the API only echoes the code back when the environment is not
 production, never from a production deployment.
@@ -8,8 +8,8 @@ production, never from a production deployment.
 from __future__ import annotations
 
 import logging
-import smtplib
-from email.message import EmailMessage
+
+import httpx
 
 from app.config import settings
 
@@ -32,29 +32,34 @@ def send_code(to: str, code: str, purpose: str) -> str:
         "your password.\n"
     )
 
-    if not settings.smtp_configured:
+    if not settings.resend_configured:
         logger.warning(
-            "SMTP not configured - %s code for %s is %s (development only)",
+            "Resend not configured - %s code for %s is %s (development only)",
             purpose,
             to,
             code,
         )
         return "logged"
 
-    message = EmailMessage()
-    message["Subject"] = subject
-    message["From"] = settings.smtp_from
-    message["To"] = to
-    message.set_content(body)
+    payload = {
+        "from": settings.resend_from,
+        "to": [to],
+        "subject": subject,
+        "text": body,
+    }
 
     try:
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as client:
-            if settings.smtp_starttls:
-                client.starttls()
-            if settings.smtp_user:
-                client.login(settings.smtp_user, settings.smtp_password)
-            client.send_message(message)
+        with httpx.Client(timeout=20) as client:
+            response = client.post(
+                "https://api.resend.com/emails",
+                json=payload,
+                headers={
+                    "Authorization": f"Bearer {settings.resend_api_key}",
+                    "Content-Type": "application/json",
+                },
+            )
+            response.raise_for_status()
         return "email"
     except Exception:  # noqa: BLE001 - delivery failure must not leak details
-        logger.exception("SMTP delivery to %s failed", to)
+        logger.exception("Resend delivery to %s failed", to)
         return "failed"

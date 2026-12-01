@@ -192,11 +192,9 @@ these values.
 | `XGB_THRESHOLD` | 0.5 | XGBoost decision threshold |
 | `AUTOENCODER_ENABLED` | false | Runs the optional autoencoder experiment at startup |
 | `SIMULATION_INTERVAL_SECONDS` | 2.5 | Default simulation tick interval |
-| `SMTP_HOST` | empty | Mail server for codes; empty logs them instead |
-| `SMTP_PORT` | 587 | SMTP port |
-| `SMTP_USER` / `SMTP_PASSWORD` | empty | SMTP credentials |
-| `SMTP_FROM` | `SMTP_USER` | Sender address |
-| `SMTP_STARTTLS` | true | Upgrade the SMTP connection with STARTTLS |
+| `RESEND_API_KEY` | (set via Render env) | Resend API key for sending verification emails |
+  | `RESEND_FROM` | `onboarding@resend.dev` | Sender address for Resend emails |
+
 | `ALLOW_REGISTRATION` | true | Self-service sign-up |
 | `REQUIRE_EMAIL_VERIFICATION` | true | Block login until the email code is accepted |
 | `OTP_TTL_MINUTES` | 10 | Code lifetime |

@@ -18,6 +18,7 @@ export default function LoginPage() {
   const { login, completeMfa, token, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [portal, setPortal] = useState<"user" | "host">("user");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaChallenge, setMfaChallenge] = useState<string | null>(null);
@@ -37,7 +38,7 @@ export default function LoginPage() {
       if (mfaChallenge) {
         await completeMfa(mfaChallenge, mfaCode.trim());
       } else {
-        const result = await login(email, password);
+        const result = await login(email, password, portal);
         if (result.mfaRequired && result.challenge) {
           setMfaChallenge(result.challenge);
           return;
@@ -129,12 +130,38 @@ export default function LoginPage() {
               <LockKeyhole className="h-4 w-4" />
               <span className="font-mono text-[10px] uppercase tracking-[0.24em]">secure access</span>
             </div>
-            <h2 className="mt-3 font-display text-xl font-medium text-paper">Investigator sign-in</h2>
-            <p className="mt-1 text-xs text-mist">
-              Role-based access. Sign in with the credentials issued to your operations account.
+            <h2 className="mt-3 font-display text-xl font-medium text-paper">
+              {portal === "host" ? "Host sign-in" : "User sign-in"}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-mist">
+              {portal === "host"
+                ? "Operator console for administrator accounts: risk thresholds, integrations and the audit trail."
+                : "Investigator workspace for analyst and senior analyst accounts."}
             </p>
 
-            <form onSubmit={submit} className="mt-6 space-y-4">
+            <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg border border-white/[0.07] bg-black/30 p-1">
+              {(["user", "host"] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={portal === option}
+                  disabled={Boolean(mfaChallenge)}
+                  onClick={() => {
+                    setPortal(option);
+                    setMfaChallenge(null);
+                    setMfaCode("");
+                    setError(null);
+                  }}
+                  className={`rounded-md px-2 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] transition disabled:opacity-50 ${
+                    portal === option ? "bg-neon/15 text-neon" : "text-mist hover:text-paper"
+                  }`}
+                >
+                  {option === "user" ? "user sign-in" : "host sign-in"}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={submit} className="mt-5 space-y-4">
               <div>
                 <label className="label" htmlFor="email">email</label>
                 <input
@@ -204,7 +231,9 @@ export default function LoginPage() {
                     : "Verify and continue"
                   : loading
                     ? "Authenticating…"
-                    : "Enter operations console"}
+                    : portal === "host"
+                      ? "Enter host console"
+                      : "Enter operations console"}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
@@ -223,7 +252,7 @@ export default function LoginPage() {
           </div>
 
           <p className="mt-5 text-center font-mono text-[9px] uppercase tracking-[0.2em] text-mist/60">
-            synthetic corpus · no real banking connections
+            host accounts are issued by the operator
           </p>
         </div>
       </section>

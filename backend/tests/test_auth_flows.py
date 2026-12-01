@@ -21,6 +21,60 @@ def _register(client, email: str, name: str = "Flow Test") -> str:
     return code
 
 
+def _promote_to_admin(email: str) -> None:
+    from app.database.db import SessionLocal
+    from app.models import User
+
+    with SessionLocal() as session:
+        user = session.query(User).filter(User.email == email).first()
+        assert user is not None
+        user.role = "admin"
+        session.commit()
+
+
+def test_sign_in_portal_separates_host_and_user(client):
+    """The host door is administrator-only; the user door rejects administrators."""
+    analyst = "portal.analyst@trustnet.test"
+    code = _register(client, analyst, "Portal Analyst")
+    assert client.post(
+        "/api/auth/verify-email", json={"email": analyst, "code": code}
+    ).status_code == 200
+
+    as_user = client.post(
+        "/api/auth/login",
+        json={"email": analyst, "password": PASSWORD, "portal": "user"},
+    )
+    assert as_user.status_code == 200, as_user.text
+
+    as_host = client.post(
+        "/api/auth/login",
+        json={"email": analyst, "password": PASSWORD, "portal": "host"},
+    )
+    assert as_host.status_code == 403
+    assert "host access" in as_host.json()["detail"]
+
+    _promote_to_admin(analyst)
+
+    admin_host = client.post(
+        "/api/auth/login",
+        json={"email": analyst, "password": PASSWORD, "portal": "host"},
+    )
+    assert admin_host.status_code == 200, admin_host.text
+
+    admin_user = client.post(
+        "/api/auth/login",
+        json={"email": analyst, "password": PASSWORD, "portal": "user"},
+    )
+    assert admin_user.status_code == 403
+    assert "host option" in admin_user.json()["detail"]
+
+    # A portal is not a free-text field.
+    assert client.post(
+        "/api/auth/login",
+        json={"email": analyst, "password": PASSWORD, "portal": "root"},
+    ).status_code == 422
+
+
 def test_email_verification_required_before_login(client):
     email = "verify.flow@trustnet.test"
     code = _register(client, email)

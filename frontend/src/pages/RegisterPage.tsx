@@ -126,7 +126,7 @@ export default function RegisterPage() {
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-mist">
             {stage === "details"
-              ? "New accounts start with analyst permissions and must verify their email address before signing in."
+              ? "Self sign-up creates an investigator account (analyst permissions) and must verify its email address before signing in. Host accounts are issued by the platform operator."
               : `We sent a 6-digit code to ${email}. It expires shortly and works once.`}
           </p>
 

@@ -356,7 +356,7 @@ export default function AssistantPage() {
               <li>• Cannot modify or override ML risk scores.</li>
               <li>• Must not invent evidence or claim guilt.</li>
               <li>• Never recommends automatic account blocking.</li>
-              <li>• Falls back to a deterministic local explainer when Gemini is unavailable.</li>
+              <li>• Falls back to a deterministic local reasoner when the model is unavailable.</li>
             </ul>
             <p className="mt-3 rounded-lg border border-amber/15 bg-amber/[0.04] p-2.5 text-[10px] leading-relaxed text-amber/80">
               AI output is decision support only. Every consequential action requires a human

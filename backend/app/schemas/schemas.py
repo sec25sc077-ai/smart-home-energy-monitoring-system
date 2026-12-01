@@ -17,6 +17,9 @@ class ORMModel(BaseModel):
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=200)
     password: str = Field(min_length=1, max_length=200)
+    # Which door the browser used: the host (operator) console or the user
+    # workspace. Omitted means "no portal check" for non-browser clients.
+    portal: Literal["host", "user"] | None = None
 
 
 class UserOut(ORMModel):

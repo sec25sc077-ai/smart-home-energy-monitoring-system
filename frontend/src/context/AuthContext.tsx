@@ -23,11 +23,13 @@ interface LoginResult {
   challenge?: string;
 }
 
+type Portal = "host" | "user";
+
 interface AuthContextValue {
   user: User | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<LoginResult>;
+  login: (email: string, password: string, portal?: Portal) => Promise<LoginResult>;
   completeMfa: (challenge: string, code: string) => Promise<void>;
   adoptSession: (response: LoginResponse) => void;
   logout: () => void;
@@ -60,12 +62,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string): Promise<LoginResult> => {
+    async (email: string, password: string, portal: Portal = "user"): Promise<LoginResult> => {
       setLoading(true);
       try {
         const response = await api<LoginResponse>(ENDPOINTS.login, {
           method: "POST",
-          body: { email, password },
+          body: { email, password, portal },
         });
         if (response.mfa_required && response.challenge) {
           return { mfaRequired: true, challenge: response.challenge };

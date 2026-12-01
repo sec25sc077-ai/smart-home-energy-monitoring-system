@@ -76,6 +76,7 @@ def create_token(
     name: str,
     ttl_seconds: int | None = None,
     scope: str = "session",
+    extra: dict[str, Any] | None = None,
 ) -> str:
     payload = {
         "sub": subject,
@@ -86,6 +87,8 @@ def create_token(
         "exp": int(time.time()) + (ttl_seconds or TOKEN_TTL_SECONDS),
         "jti": secrets.token_hex(8),
     }
+    if extra:
+        payload.update(extra)
     body = _b64(json.dumps(payload, separators=(",", ":")).encode())
     signature = hmac.new(settings.secret_key.encode(), body.encode(), hashlib.sha256).digest()
     return f"{body}.{_b64(signature)}"

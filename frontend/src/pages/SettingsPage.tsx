@@ -320,22 +320,12 @@ export default function SettingsPage() {
           <Panel title="Integration status" subtitle="No secrets are exposed to the browser">
             <div className="space-y-2 text-[11px]">
               <div className="flex items-center gap-2">
-                {settings?.ai_configured ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-neon" />
-                ) : (
-                  <XCircle className="h-3.5 w-3.5 text-amber" />
-                )}
-                <span className="text-paper">Gemini explanation assistant</span>
+                <CheckCircle2 className="h-3.5 w-3.5 text-neon" />
+                <span className="text-paper">Explanation assistant</span>
                 <span className="ml-auto font-mono text-[10px] text-mist">
-                  {settings?.ai_configured ? settings.ai_model : "not configured"}
+                  {settings?.ai_configured ? settings.ai_model : "deterministic local reasoner"}
                 </span>
               </div>
-              {!settings?.ai_configured && (
-                <p className="rounded-md border border-amber/15 bg-amber/[0.04] px-2 py-1.5 text-[9px] leading-relaxed text-amber/80">
-                  Set GEMINI_API_KEY in backend/.env to enable Gemini. The platform currently uses the
-                  deterministic local explainer.
-                </p>
-              )}
               <div className="flex items-center gap-2">
                 <Database className="h-3.5 w-3.5 text-neon" />
                 <span className="text-paper">Database</span>

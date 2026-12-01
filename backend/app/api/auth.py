@@ -137,6 +137,28 @@ def _consume_code(db: Session, user: User, purpose: str, code: str) -> None:
     db.commit()
 
 
+def _portal_gate(user: User, portal: str | None) -> None:
+    """Keep the two front doors apart.
+
+    ``host`` is the operator console and belongs to administrators; ``user`` is
+    the investigator workspace for analyst and senior analyst accounts. A caller
+    that sends no portal (scripted clients, tests) skips the routing check, so
+    authorisation still comes from the account role on every protected route.
+    """
+    if portal is None:
+        return
+    if portal == "host" and user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="This account has no host access. Use the user sign-in option.",
+        )
+    if portal == "user" and user.role == "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Administrator accounts sign in through the host option.",
+        )
+
+
 def _send(user: User, code: str, purpose: str) -> str:
     return send_code(user.email, code, purpose)
 
@@ -254,6 +276,19 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
             detail="Email not verified. Enter the code sent to your email address.",
         )
 
+    try:
+        _portal_gate(user, payload.portal)
+    except HTTPException:
+        audit(
+            db,
+            user.email,
+            "login_wrong_portal",
+            "user",
+            str(user.id),
+            f"portal={payload.portal} role={user.role}",
+        )
+        raise
+
     if user.mfa_enabled and user.mfa_secret:
         audit(db, user.email, "login_mfa_challenge", "user", str(user.id))
         return LoginResponse(
@@ -265,6 +300,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
                 user.name,
                 ttl_seconds=MFA_CHALLENGE_TTL_SECONDS,
                 scope="mfa",
+                extra={"portal": payload.portal},
             ),
         )
 
@@ -282,6 +318,13 @@ def verify_mfa(payload: MfaChallengeRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == data["sub"]).first()
     if user is None or not user.mfa_enabled or not user.mfa_secret:
         raise HTTPException(status_code=401, detail="Invalid challenge")
+
+    # The portal chosen at the password step travels inside the signed challenge.
+    try:
+        _portal_gate(user, data.get("portal"))
+    except HTTPException:
+        audit(db, user.email, "login_wrong_portal", "user", str(user.id), "mfa step")
+        raise
 
     step = match_totp(user.mfa_secret, payload.code)
     if step is None:

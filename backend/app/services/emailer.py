@@ -1,9 +1,9 @@
 """Delivery of one-time codes.
 
-Uses Resend HTTP API when configured (RESEND_API_KEY). With no API key the
-code is written to the server log instead, so local development works without
-a mail provider; the API only echoes the code back when the environment is not
-production, never from a production deployment.
+Uses Brevo HTTP API when configured (BREVO_API_KEY / BREVO_SENDER_EMAIL).
+With no API key the code is written to the server log instead, so local
+development works without a mail provider; the API only echoes the code back
+when the environment is not production, never from a production deployment.
 """
 from __future__ import annotations
 
@@ -32,9 +32,9 @@ def send_code(to: str, code: str, purpose: str) -> str:
         "your password.\n"
     )
 
-    if not settings.resend_configured:
+    if not settings.brevo_configured:
         logger.warning(
-            "Resend not configured - %s code for %s is %s (development only)",
+            "Brevo not configured - %s code for %s is %s (development only)",
             purpose,
             to,
             code,
@@ -42,24 +42,28 @@ def send_code(to: str, code: str, purpose: str) -> str:
         return "logged"
 
     payload = {
-        "from": settings.resend_from,
-        "to": [to],
+        "sender": {
+            "name": settings.brevo_sender_name,
+            "email": settings.brevo_sender_email,
+        },
+        "to": [{"email": to}],
         "subject": subject,
-        "text": body,
+        "textContent": body,
     }
 
     try:
         with httpx.Client(timeout=20) as client:
             response = client.post(
-                "https://api.resend.com/emails",
+                "https://api.brevo.com/v3/smtp/email",
                 json=payload,
                 headers={
-                    "Authorization": f"Bearer {settings.resend_api_key}",
+                    "api-key": settings.brevo_api_key,
                     "Content-Type": "application/json",
+                    "Accept": "application/json",
                 },
             )
             response.raise_for_status()
         return "email"
     except Exception:  # noqa: BLE001 - delivery failure must not leak details
-        logger.exception("Resend delivery to %s failed", to)
+        logger.exception("Brevo delivery to %s failed", to)
         return "failed"

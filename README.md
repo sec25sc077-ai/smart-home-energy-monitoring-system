@@ -192,8 +192,9 @@ these values.
 | `XGB_THRESHOLD` | 0.5 | XGBoost decision threshold |
 | `AUTOENCODER_ENABLED` | false | Runs the optional autoencoder experiment at startup |
 | `SIMULATION_INTERVAL_SECONDS` | 2.5 | Default simulation tick interval |
-| `RESEND_API_KEY` | (set via Render env) | Resend API key for sending verification emails |
-  | `RESEND_FROM` | `onboarding@resend.dev` | Sender address for Resend emails |
+| `BREVO_API_KEY` | (set via Render env) | Brevo API key for sending verification emails |
+  | `BREVO_SENDER_EMAIL` | (set via Render env) | Verified Brevo sender email address |
+  | `BREVO_SENDER_NAME` | `Global TrustNet` | Display name for outgoing emails |
 
 | `ALLOW_REGISTRATION` | true | Self-service sign-up |
 | `REQUIRE_EMAIL_VERIFICATION` | true | Block login until the email code is accepted |

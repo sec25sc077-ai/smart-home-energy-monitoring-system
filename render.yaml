@@ -50,10 +50,12 @@ services:
         value: true
       - key: REQUIRE_EMAIL_VERIFICATION
         value: true
-      - key: RESEND_API_KEY
+      - key: BREVO_API_KEY
         sync: false
-      - key: RESEND_FROM
+      - key: BREVO_SENDER_EMAIL
         sync: false
+      - key: BREVO_SENDER_NAME
+        value: Global TrustNet
 
   - type: web
     name: trustnet-web

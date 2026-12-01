@@ -122,20 +122,21 @@ class Settings:
         self.otp_resend_seconds: int = _int("OTP_RESEND_SECONDS", 60)
         self.mfa_issuer: str = os.getenv("MFA_ISSUER", "").strip() or "Global TrustNet"
 
-        # Outbound mail for verification and reset codes (Resend HTTP API).
-        self.resend_api_key: str = os.getenv("RESEND_API_KEY", "").strip()
-        self.resend_from: str = (
-            os.getenv("RESEND_FROM", "").strip() or "onboarding@resend.dev"
+        # Outbound mail for verification and reset codes (Brevo HTTP API).
+        self.brevo_api_key: str = os.getenv("BREVO_API_KEY", "").strip()
+        self.brevo_sender_email: str = os.getenv("BREVO_SENDER_EMAIL", "").strip()
+        self.brevo_sender_name: str = (
+            os.getenv("BREVO_SENDER_NAME", "").strip() or "Global TrustNet"
         )
 
     @property
-    def resend_configured(self) -> bool:
-        return bool(self.resend_api_key)
+    def brevo_configured(self) -> bool:
+        return bool(self.brevo_api_key and self.brevo_sender_email)
 
     @property
     def expose_development_codes(self) -> bool:
         """Never echo codes back from a production deployment."""
-        return not self.resend_configured and self.environment != "production"
+        return not self.brevo_configured and self.environment != "production"
 
     @property
     def ai_configured(self) -> bool:

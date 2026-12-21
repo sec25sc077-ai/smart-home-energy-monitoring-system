@@ -1,287 +1,195 @@
-export type RiskCategory = "low" | "moderate" | "high" | "critical";
+export type Tone = "ok" | "warn" | "crit" | "info" | "muted" | "cyan";
 
-export interface User {
-  email: string;
+export interface ResidentPerson {
+  resident_id: number;
+  full_name: string;
+  wearable_id: string;
+  rssi: number;
+  last_detected_at: string;
+}
+
+export interface RoomSensor {
+  sensor_id: string;
+  sensor_type: string;
+  status: string;
+  last_reading_at: string | null;
+}
+
+export interface RoomCard {
+  id: number;
   name: string;
-  role: "analyst" | "senior_analyst" | "admin";
-  email_verified?: boolean;
-  mfa_enabled?: boolean;
+  room_type: string;
+  occupancy_status: "occupied" | "uncertain" | "unoccupied" | "unknown" | string;
+  occupancy_changed_at: string | null;
+  last_motion_at: string | null;
+  current_power_w: number | null;
+  voltage: number | null;
+  current_a: number | null;
+  today_kwh: number;
+  month_kwh: number;
+  resident_count: number;
+  residents: ResidentPerson[];
+  sensors: RoomSensor[];
+  device_status: string;
+  device_id: string | null;
+  last_reading_at: string | null;
+  wastage_status: "normal" | "unusual" | "wastage" | "offline" | string;
+  wastage_event_id: number | null;
+  wastage_reason: string | null;
+  threshold_w: number;
+  is_demo: boolean;
 }
 
-export interface RiskReason {
-  code: string;
-  label: string;
-  detail: string;
-  weight: number;
+export interface ForecastPoint {
+  date: string;
+  predicted_kwh: number;
+  lower_kwh: number | null;
+  upper_kwh: number | null;
+  predicted_cost: number;
 }
 
-export interface Assessment {
-  account_id: string;
-  transaction_id?: string | null;
-  behaviour_score: number;
-  graph_score: number;
-  temporal_score: number;
-  identity_score: number;
-  overall: number;
-  category: RiskCategory;
-  weights: Record<string, number>;
-  reasons: RiskReason[];
-  features: Record<string, number | null>;
-  model_outputs: {
-    isolation_forest_score?: number;
-    isolation_forest_anomaly?: number;
-    isolation_forest_top_features?: {
-      feature: string;
-      value: number;
-      baseline: number;
-      deviation_sigma: number;
-    }[];
-    xgboost_probability?: number;
-    xgboost_prediction?: number;
-    autoencoder_score?: number | null;
-  };
-  network?: {
-    score: number;
-    reasons: RiskReason[];
-    metrics: Record<string, unknown>;
-  };
-  disclaimer?: string;
-}
-
-export interface Account {
-  id: string;
-  holder_name: string;
-  account_type: string;
-  country: string;
-  city: string;
-  currency: string;
-  kyc_status: string;
-  verified_income: number;
-  available_funds: number;
-  savings: number;
-  source_of_funds: string;
-  status: string;
-  risk?: {
-    max_risk_score: number;
-    latest_alert_id?: string | null;
-    alert_category?: string | null;
-  };
-}
-
-export interface Transaction {
-  id: string;
-  sender_id: string;
-  sender_name?: string | null;
-  receiver_id: string;
-  receiver_name?: string | null;
-  amount: number;
-  currency: string;
-  sender_country: string;
-  receiver_country: string;
-  country: string;
-  timestamp: string;
-  tx_type: string;
-  channel: string;
-  status: string;
-  is_cross_border: boolean;
-  scenario: string;
-  risk_score: number | null;
-  risk_category: RiskCategory | null;
-  integrity_hash: string;
-}
-
-export interface Alert {
-  id: string;
-  account_id: string;
-  holder_name?: string | null;
-  transaction_id?: string | null;
-  risk_score: number;
-  category: RiskCategory;
-  status: string;
-  title: string;
-  summary: string;
-  reasons: RiskReason[];
-  factors: {
-    behaviour?: number;
-    graph?: number;
-    temporal?: number;
-    identity?: number;
-    weights?: Record<string, number>;
-    model_outputs?: Assessment["model_outputs"];
-  };
-  transaction_ids?: string[];
-  created_at: string;
-  updated_at?: string;
-}
-
-export interface GraphNode {
-  id: string;
-  label: string;
-  country: string;
-  account_type: string;
-  kyc_status: string;
-  risk: number;
-  degree: number;
-  highlighted?: boolean;
-}
-
-export interface GraphEdge {
-  id: string;
-  source: string;
-  target: string;
-  amount: number;
-  currency: string;
-  timestamp: string;
-  tx_type: string;
-  country: string;
-  is_cross_border: boolean;
-  risk: number;
-  scenario: string;
-}
-
-export interface GraphPayload {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  stats: { accounts: number; transactions: number; cross_border: number };
-  cycles?: string[][];
-  top_centrality?: { account_id: string; centrality: number }[];
-  paths?: string[][];
-  temporal_sequences?: {
-    inbound_from: string;
-    outbound_to: string;
-    inbound_amount: number;
-    outbound_amount: number;
-    holding_minutes: number;
-    forwarded_ratio: number;
-    transaction_id: string;
-  }[];
-  timeline?: string[];
-  hop_distances?: Record<string, number>;
-  center?: string;
-  risk?: { score: number; reasons: RiskReason[]; metrics: Record<string, unknown> };
-  disclaimer?: string;
-}
-
-export interface SimulationStatus {
-  running: boolean;
-  paused: boolean;
-  scenario_pack: string;
-  generated: number;
-  started_at: string | null;
-  interval_seconds: number;
-  last_transaction_id: string | null;
-  active_scenario: string | null;
-}
-
-export interface DashboardSummary {
-  totals: {
-    transactions: number;
-    accounts: number;
-    alerts: number;
-    open_alerts: number;
-    high_risk_transactions: number;
-    cross_border_transactions: number;
-    transaction_volume: number;
-  };
-  risk_distribution: Record<RiskCategory, number>;
-  recent_alerts: {
-    id: string;
-    account_id: string;
-    risk_score: number;
-    category: RiskCategory;
-    status: string;
-    title: string;
-    created_at: string;
-  }[];
-  recent_suspicious: {
-    id: string;
-    sender_id: string;
-    receiver_id: string;
-    amount: number;
-    currency: string;
-    country: string;
-    risk_score: number;
-    risk_category: RiskCategory;
-    timestamp: string;
-  }[];
-  countries: { country: string; transactions: number; volume: number }[];
-  routes: { from: string; to: string; transactions: number; volume: number }[];
-  activity: { day: string; transactions: number; volume: number }[];
-  model_status: Record<string, unknown>;
-  disclaimer: string;
-  generated_at: string;
-}
-
-export interface AssistantResponse {
-  answer: string;
-  source: "gemini" | "local_fallback";
-  model: string | null;
-  context_summary: string;
-  disclaimer: string;
-  generated_at: string;
-}
-
-export interface ModelMetadata {
-  trained_at: string;
-  training_seconds: number;
-  disclosure: string;
-  dataset: {
-    train_rows: number;
-    validation_rows: number;
-    test_rows: number;
-    features: number;
-    suspicious_share: number;
-    split_strategy: string;
-    scenario_mix: Record<string, number>;
-  };
-  isolation_forest: {
-    roc_auc: number | null;
-    mean_score_normal: number;
-    mean_score_suspicious: number | null;
-    contamination: number;
-    share_flagged: number;
-    calibration: string;
-  };
-  xgboost: {
-    samples?: number;
-    positives?: number;
-    threshold?: number;
-    precision: number;
-    recall: number;
-    f1: number;
-    accuracy: number;
-    false_positive_rate: number;
-    roc_auc: number | null;
-    pr_auc: number | null;
-    confusion_matrix: {
-      true_negative: number;
-      false_positive: number;
-      false_negative: number;
-      true_positive: number;
-    };
-    feature_importance: Record<string, number>;
-  };
-  autoencoder: Record<string, unknown> & { status: string; runtime?: string };
-  weight_calibration: {
-    weights: Record<string, number>;
-    univariate_auc: Record<string, number>;
-  };
+export interface ForecastHorizon {
+  horizon: string;
+  target_date: string;
+  predicted_kwh: number;
+  lower_kwh: number | null;
+  upper_kwh: number | null;
+  predicted_cost: number;
+  mae: number | null;
+  rmse: number | null;
+  mape_pct: number | null;
   model_version: string;
+  method: string;
+  created_at: string;
 }
 
-export interface SettingsPayload {
-  weights: Record<string, number>;
-  thresholds: Record<string, number>;
-  simulation_interval_seconds: number;
-  ai_configured: boolean;
-  ai_model: string | null;
-  database: string;
-  environment: string;
-  updated_at?: string | null;
+export interface ForecastPayload {
+  daily: ForecastHorizon | null;
+  monthly: ForecastHorizon | null;
+  next_7_days?: ForecastPoint[];
+  disclosure: string;
 }
 
-export interface LiveEvent {
-  type: string;
-  data: any;
-  sent_at: string;
+export interface DailyPoint {
+  date: string;
+  kwh: number;
+  cost?: number;
+  main_kwh?: number | null;
+}
+
+export interface WastageEventRow {
+  id: number;
+  household_id: number;
+  household_name?: string | null;
+  room_id: number;
+  room_name: string;
+  detected_at: string;
+  power_w: number;
+  duration_seconds: number;
+  occupancy_status: string;
+  detection_reason: string;
+  trigger: string;
+  severity: string;
+  status: string;
+  recommended_action: string;
+  estimated_wasted_kwh: number;
+  estimated_cost: number;
+  anomaly_score: number | null;
+  is_demo: boolean;
+  resolved_at: string | null;
+  resolved_by: string | null;
+}
+
+export interface NotificationRow {
+  id: number;
+  household_id: number;
+  room_id: number | null;
+  room_name?: string | null;
+  household_name?: string | null;
+  alert_type: string;
+  severity: string;
+  title: string;
+  message: string;
+  suggested_action: string;
+  is_read: boolean;
+  read_at?: string | null;
+  email_status: string;
+  email_error?: string | null;
+  is_demo: boolean;
+  created_at: string;
+}
+
+export interface RecommendationRow {
+  id: number;
+  room_id: number | null;
+  room_name: string | null;
+  category: string;
+  title: string;
+  description: string;
+  reason: string;
+  estimated_saving_kwh: number;
+  estimated_saving_cost: number;
+  priority: string;
+  status: string;
+  is_demo: boolean;
+  generated_at: string;
+  savings_note?: string;
+}
+
+export interface ResidentInfo {
+  id: number;
+  full_name: string;
+  email?: string;
+  wearable_id: string | null;
+  wearable_status?: string;
+  last_detected_at: string | null;
+  current_room_id?: number | null;
+  current_room_name: string | null;
+  current_room_rssi?: number | null;
+  presence_note?: string;
+}
+
+export interface HouseholdRow {
+  id: number;
+  name: string;
+  address: string;
+  is_active: boolean;
+  is_demo: boolean;
+  simulation_status: string;
+  created_at: string;
+  last_sync_at: string | null;
+  residents: number;
+  rooms: number;
+  devices_total: number;
+  devices_online: number;
+  current_power_w: number;
+  today_kwh: number;
+  today_cost: number;
+  month_kwh: number;
+  month_cost: number;
+  open_wastage: number;
+  unread_alerts: number;
+  tariff_rate: number;
+  monthly_budget: number;
+  currency: string;
+}
+
+export interface DeviceRow {
+  id: number;
+  household_id: number;
+  household_name?: string;
+  room_id: number | null;
+  room_name?: string | null;
+  device_id: string;
+  name: string;
+  device_type: string;
+  firmware_version: string;
+  ip_address: string | null;
+  status: string;
+  last_seen_at: string | null;
+  last_sync_at: string | null;
+  is_active: boolean;
+  created_at: string;
+  sensors?: RoomSensor[];
+  config?: Record<string, unknown>;
 }

@@ -1,549 +1,345 @@
-# Global TrustNet
+# WattWise — Smart Home Energy Monitoring & Intelligent Wastage Detection System
 
-AI-powered financial crime detection and transaction intelligence — a working full-stack RegTech
-prototype.
+A full-stack IoT prototype that monitors household electricity, tracks room-wise
+consumption, identifies residents through wearable BLE bands, detects room
+occupancy with PIR sensors, finds wasted electricity with rule logic + Isolation
+Forest, forecasts consumption with XGBoost, and gives residents personalised
+energy-saving recommendations.
 
-Global TrustNet profiles individual financial behaviour, tracks multi-hop fund flows across a
-transaction network, and combines both signals into one explainable risk score. Every number on the
-dashboard is computed by the models in this repository from a synthetic dataset. There is no static
-mock data and no connection to real banking systems.
+- **Resident Portal** — overview, smart home map, personal energy attribution, room cards, household balance, analytics, wastage insights, recommendations, notifications, settings.
+- **Host Console (owner only)** — overview, registered households, residents & accounts, energy monitoring, rooms & sensors, IoT devices, ML analytics, wastage records, alerts, reports, Simulation Mode, system settings, security & audit log.
+- **Simulation Mode** — a clearly labelled **DEMO DATA** generator so the whole system can be demonstrated without hardware. Real ESP32/PZEM/PIR/BLE devices can replace it without frontend changes.
 
-> **Important:** risk scores are investigation priorities, not probabilities of criminal conduct.
-> The platform never blocks an account automatically; consequential action requires human review.
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, Recharts, Lucide icons |
+| Backend | Python 3.12, FastAPI, SQLAlchemy 2, REST + WebSocket + MQTT, Uvicorn |
+| Database | PostgreSQL in production, SQLite fallback for local development |
+| Machine learning | scikit-learn Isolation Forest, XGBoost regression, rule engine, historical baselines |
+| Hardware | ESP32, PZEM-004T v3, HC-SR501 PIR, BLE wearable bands/tags, edge gateway with offline buffer |
+| Deployment | Vercel (frontend), Render (backend + managed PostgreSQL) |
 
----
-
-## Contents
-
-1. [Feature overview](#feature-overview)
-2. [Architecture](#architecture)
-3. [Quick start](#quick-start)
-4. [First account](#first-account)
-5. [Configuration](#configuration)
-6. [Gemini assistant setup](#gemini-assistant-setup)
-7. [Machine learning methodology](#machine-learning-methodology)
-8. [Graph analysis](#graph-analysis)
-9. [Unified risk engine](#unified-risk-engine)
-10. [Simulation engine](#simulation-engine)
-11. [API reference](#api-reference)
-12. [Database schema](#database-schema)
-13. [Security](#security)
-14. [Testing](#testing)
-15. [Docker](#docker)
-16. [Deploying to GitHub](#deploying-to-github)
-17. [Limitations and non-goals](#limitations-and-non-goals)
-
----
-
-## Feature overview
-
-Nine screens, all wired to the live FastAPI backend:
-
-| Screen | What it does |
-| --- | --- |
-| **Login** | HMAC-signed session tokens, role-based access (analyst / senior analyst / admin), environment-provisioned credentials |
-| **Global overview** | Volume, accounts, open alerts, high-risk counts, risk distribution, daily activity chart, holographic globe with cross-border corridors, live detection stream over WebSocket |
-| **Transaction monitoring** | Server-side filters (country, amount, date range, risk band, type, free text), pagination, CSV export, transaction dossier with model evidence and integrity hash |
-| **Financial profiles** | KYC status, verified income/resources, personal baseline (mean, median/MAD, EWMA), history chart, anomaly gauge, recipient patterns, per-component scores |
-| **Transaction network** | Cytoscape graph of accounts and transfers, BFS expansion, filter by period/edge risk, cycle list, degree-centrality ranking, path and temporal-sequence evidence |
-| **Investigation centre** | Alert queue, component breakdown, model reasons, supporting transactions, mini network, AI summary, case notes, status workflow with RBAC |
-| **AI assistant** | Grounded chat over a selected alert/account, source badge (Gemini vs local fallback), visible context, safety rules |
-| **Model lab** | Real held-out metrics, confusion matrix, feature importance, calibration, dataset composition, autoencoder experiment, model registry |
-| **Settings** | Editable risk weights and thresholds, simulation interval, integration/database/model status, crypto self-checks, audit log |
-
-The backend also exposes a live simulation engine with eight scenarios (normal, high-value anomaly,
-splitting, rapid movement, multi-hop, circular, cross-border, legitimate high value) that writes real
-rows and pushes scored results to every connected dashboard.
-
----
-
-## Architecture
+## Repository structure
 
 ```
-frontend/  React 18 + TypeScript + Vite + Tailwind + Recharts + Cytoscape + Framer Motion
-      │  REST /api/*  +  WebSocket /ws/dashboard
-      ▼
-backend/   FastAPI + Pydantic v2 + SQLAlchemy 2
-      ├── api/         routers (auth, accounts, transactions, analysis, risk, graph, simulation, assistant, models, settings, ws)
-      ├── services/    feature orchestration, risk scoring, synthetic generator, seed, simulation, assistant, settings
-      ├── ml/          feature engineering, datasets, Isolation Forest, XGBoost, autoencoder, training pipeline
-      ├── graph/       NetworkX graph, BFS/DFS, cycle detection, centrality, temporal sequences
-      ├── security/    PBKDF2, HMAC tokens, RBAC, SHA-256 integrity, ECDSA + AES-GCM self-checks
-      ├── models/      SQLAlchemy ORM
-      └── data/        SQLite database + trained model artifacts
+smart-home-energy-monitoring-system/
+├── frontend/                 React + TypeScript + Tailwind app (Vercel)
+│   ├── src/
+│   │   ├── components/       UI kit, charts, OTP input, smart home map, modal, layout
+│   │   ├── context/          Auth context (in-memory access token, refresh)
+│   │   ├── hooks/            useFetch, useMutation, useLiveUpdates, useCountUp
+│   │   ├── lib/              API client, types, formatters
+│   │   └── pages/            landing, auth, resident/, host/
+│   ├── vercel.json           SPA rewrites + build settings
+│   ├── .env.example
+│   └── package.json
+├── backend/                  FastAPI application (Render / Docker)
+│   ├── app/
+│   │   ├── api/              auth, resident, household, rooms, iot, analytics, host, simulation_api, ws, public
+│   │   ├── core/             security, OTP, rate limiting
+│   │   ├── models/           SQLAlchemy models (24 tables)
+│   │   ├── schemas/          Pydantic request/response validation
+│   │   ├── services/         analytics, wastage, occupancy, ingest, simulation, mqtt_bridge, emailer, reporting, recommendations, provisioning, seed, system_settings, realtime, profiles
+│   │   ├── ml/               features, Isolation Forest anomaly, XGBoost forecast
+│   │   ├── database/         engine/session setup
+│   │   └── main.py
+│   ├── scripts/              generate_schema_sql.py
+│   ├── tests/                pytest suite (auth, authorisation, IoT, dashboards)
+│   ├── requirements.txt
+│   └── Dockerfile
+├── iot/
+│   ├── esp32/                main_meter_node, room_node, ble_band sketches
+│   ├── mqtt/                 topic + payload reference
+│   ├── gateway/              gateway.py (MQTT → SQLite outbox → REST) + requirements
+│   └── simulation/           simulate_mqtt.py (hardware-format MQTT publisher)
+├── database/
+│   ├── schema.sql            full PostgreSQL DDL (generated from models)
+│   ├── migrations/001_init.sql
+│   ├── timeseries_notes.sql  optional BRIN / TimescaleDB tuning
+│   └── README.md
+├── docs/
+│   ├── DEPLOYMENT.md         Vercel + Render + PostgreSQL, verification, troubleshooting
+│   ├── EMAIL_OTP.md          providers, reliability rules, testing, troubleshooting
+│   └── HARDWARE.md           wiring, firmware, device registration, gateway, verification
+├── docker-compose.yml        local PostgreSQL + backend + frontend
+├── render.yaml               Render Blueprint (database + backend)
+├── .env.example              all backend environment variables
+└── README.md
 ```
 
-Data flow for a new transaction:
+## Features
 
-1. Row is written (simulation, manual API, or seed) with a SHA-256 integrity hash.
-2. `build_features` computes 24 rolling parameters using only prior transactions.
-3. Isolation Forest returns a calibrated percentile; XGBoost returns a pattern probability.
-4. NetworkX evaluates cycles, fan-in/out, intermediaries, rapid forwarding and centrality.
-5. The risk engine combines behaviour, graph, temporal and identity components.
-6. Assessment is persisted separately from the raw transaction; an alert is created above the
-   configurable threshold; connected clients receive the event.
+**Energy monitoring**
+- Main EB meter readings (voltage, current, power, kWh, frequency, power factor) and room-level PZEM readings.
+- Room cards with live power, today/month kWh, occupancy, identified residents, sensors, device status and a status colour: green normal, orange unusual, red potential wastage, grey offline/no data.
+- Interactive smart home visualisation (Desktop and mobile) with clickable rooms.
+- Household view comparing the main meter with the sum of room monitors; the difference is displayed, not hidden.
+- Date filters: Today, Last 7 days, Last 30 days, This month, Custom range.
+- CSV and PDF reports (resident own household, host single or all households).
 
----
+**Resident identification & occupancy**
+- BLE bands identified per room. RSSI is used only as an approximate room indicator.
+- PIR motion + BLE sightings feed an occupancy state machine: occupied → uncertain → unoccupied using a configurable timeout (default 180 s). Brief absence of motion is not treated as an empty room.
+- No BLE signal → resident stays unidentified; residents are never invented.
 
-## Quick start
+**Attribution (individual energy monitoring)**
+- 1 identified resident in a room → `individual` attribution.
+- 2+ identified residents → `shared` attribution split equally.
+- 0 identified residents → `unassigned` (not attributed to anyone).
+- Each resident's page shows individual use, shared share, total, cost, trends, per-room breakdown, comparison with the previous period and the household context (attributed vs unassigned).
 
-**Requirements:** Python 3.11+ (tested on 3.13), Node.js 18+ (tested on 24), npm.
+**Wastage detection**
+- Rule: room unoccupied + power above `wastage_power_threshold_w + room-type allowance` sustained for `wastage_duration_seconds` → open wastage event with reason, severity, estimated wasted kWh/cost and recommended action.
+- ML: Isolation Forest (contamination 0.05) flags unusual consumption as an `ml` anomaly; combined rule + ML readings produce `combined` events. Cooldowns (10 min rule, 30 min ML) prevent spam.
+- Room-type allowances (e.g. kitchen fridge, bedroom standby) avoid classifying legitimate always-on loads as waste. `baseline_exempt_w` is also excluded from threshold comparisons.
+- Wastage events are never auto-resolved by a new reading; host or state transitions handle status (open / acknowledged / resolved / dismissed).
 
-### Backend
+**Prediction**
+- XGBoost regression on daily kWh with time-ordered holdout metrics (MAE, RMSE, MAPE) and a ±20% prediction band.
+- Stores next-day, next-30-day and next-7-day forecasts plus estimated cost.
+- Fewer than 21 days of history → `mean_baseline` with no XGBoost accuracy claimed. The method is always shown.
+
+**Alerts & recommendations**
+- Alerts: unoccupied-room wastage, unusual consumption (ML), high live load, over-threshold projected bill, sensor offline/error, device offline, missing readings, abnormal patterns.
+- Notification centre: read/unread, mark all read, clear read/all, history, per-alert email delivery status.
+- Email notifications use the same provider configuration as OTP; a failed or unconfigured send is reported honestly as `failed` / `not_configured` / `skipped`.
+- Recommendations generated from actual data: title, description, reason, room, estimated kWh/cost saving per month, priority; can be marked done, dismissed or reopened; refreshed on demand. Savings are always labelled estimates.
+
+**Simulation Mode (host only)**
+- Per-household start / pause / reset.
+- Change room occupancy, move a resident into/out of a room, inject a power spike, disconnect/reconnect a device, trigger a sample wastage event.
+- Realistic 24-hour load profiles per room type, weekend variation, occupancy-driven loads, main-meter readings that include unmonitored baseline, BLE sightings, PIR motion, device heartbeats.
+- Every simulated row is stored with `is_demo=true`, `source="simulation"`; the UI shows a **DEMO DATA** badge wherever such data appears.
+
+**Security**
+- Argon2id password hashing.
+- Email OTP: cryptographically secure 6-digit codes, HMAC-SHA256 hashed at rest, 5-minute expiry, 5 attempts, 60-second resend cooldown, previous code invalidated, rate limits on every auth action, clear failure handling (account stays unverified).
+- Short-lived HMAC access tokens (30 min, memory only), rotating opaque refresh tokens (30 days, hashed in `user_sessions`, HttpOnly cookie `sh_refresh` + sessionStorage fallback).
+- Login rate limiting and temporary account lockout; logout revokes the session; password reset or change revokes all sessions.
+- Separate host login (email + password + email OTP). No public host registration, no role change API, host accounts protected from user-management endpoints. Host bootstrap only from server env (`HOST_EMAIL`, `HOST_PASSWORD`).
+- Every protected backend route checks the role server-side (`require_resident`, `require_host`); resident tokens receive HTTP 403 on host and simulation APIs.
+- Audit logging of host actions, auth events, exports and settings changes.
+- CORS allow-list from `FRONTEND_ORIGIN`, `EXTRA_ORIGINS`, `ALLOW_ORIGIN_REGEX`.
+- IoT ingestion requires `X-IoT-Key` in production; simulator controls are host-only.
+- Secrets only in environment variables; `.env`, `.secrets/`, databases, model files and uploaded content are git-ignored.
+
+## 1. Clone the repository
 
 ```bash
-# from the repository root
-python -m venv .venv
-# Windows (Git Bash)
-./.venv/Scripts/python -m pip install -r backend/requirements.txt
-# macOS / Linux
-./.venv/bin/python -m pip install -r backend/requirements.txt
-
-cd backend
-PYTHONPATH=. ../.venv/Scripts/python -m uvicorn app.main:app --host 127.0.0.1 --port 8011
+git clone https://github.com/<owner>/smart-home-energy-monitoring-system.git
+cd smart-home-energy-monitoring-system
 ```
 
-On macOS/Linux use `PYTHONPATH=. ../.venv/bin/python -m uvicorn ...`.
-
-First boot trains the models (≈30 s), seeds ~2,800 synthetic transactions through the full pipeline
-(≈10 s) and creates alerts. Later boots load cached artifacts from `backend/data/models`. Interactive
-API docs: <http://127.0.0.1:8011/docs>.
-
-> Port 8000 is used by another application on the development machine this was built on, so the
-> examples use 8011. Any free port works — set `VITE_API_URL` to match.
-
-### Frontend
+## 2. Install frontend dependencies
 
 ```bash
 cd frontend
 npm install
+cd ..
+```
+
+## 3. Install backend dependencies
+
+Python 3.11+ (3.12 recommended):
+
+```bash
+python -m venv .venv
+# Windows (Git Bash): source .venv/Scripts/activate
+# Linux/macOS:        source .venv/bin/activate
+.venv/Scripts/python -m pip install --upgrade pip
+.venv/Scripts/python -m pip install -r backend/requirements.txt
+```
+
+(Linux/macOS: use `.venv/bin/python` instead of `.venv/Scripts/python`.)
+
+## 4. Configure the database
+
+Local development needs **no database setup**: with `DATABASE_URL` empty the
+backend uses `backend/data/smarthome.db` (SQLite) and creates all tables on startup.
+
+PostgreSQL (production and optional local):
+
+```env
+DATABASE_URL=postgresql://user:password@host:5432/smart_home_energy
+```
+
+- Managed: Render PostgreSQL (created by `render.yaml`; `DATABASE_URL` is injected automatically).
+- Local via Docker: `docker compose up db` or use the full `docker compose up --build`.
+- Manual schema: `psql "$DATABASE_URL" -f database/migrations/001_init.sql` (optional; the backend also creates missing tables itself).
+- Time-series tuning (BRIN indexes / optional TimescaleDB): `database/timeseries_notes.sql`. See `database/README.md`.
+
+## 5. Configure the email OTP provider
+
+Copy `.env.example` → `backend/.env` (never commit it) and set:
+
+```env
+EMAIL_PROVIDER=resend
+RESEND_API_KEY=re_xxxxxxxx
+EMAIL_FROM=onboarding@your-verified-domain.com
+EMAIL_FROM_NAME=WattWise Smart Energy
+```
+
+Resend, SendGrid, Brevo, SMTP2GO, Mailjet and SMTP are supported — see
+`docs/EMAIL_OTP.md` for variables and provider verification.
+
+Without any provider in **development**, the backend runs a clearly separated
+**email testing mode**: the OTP is written to the backend log and shown only on
+the local OTP page. In **production** an unconfigured provider fails closed
+(delivery recorded as `failed`, account stays unverified, sign-in blocked).
+
+Also set the owner account (there is no host registration page):
+
+```env
+HOST_EMAIL=you@your-domain.com
+HOST_PASSWORD=a-long-unique-password
+HOST_NAME=Platform Owner
+```
+
+## 6. Run the application locally
+
+Terminal 1 — backend (port **8012**):
+
+```bash
+cd backend
+../.venv/Scripts/python -m uvicorn app.main:app --host 127.0.0.1 --port 8012
+```
+
+- Health: http://127.0.0.1:8012/health
+- Interactive API docs (Swagger): http://127.0.0.1:8012/docs
+
+Terminal 2 — frontend (port **5173**, proxies API paths to 8012):
+
+```bash
+cd frontend
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. `frontend/.env` points at `http://127.0.0.1:8011`; change it if your
-API runs elsewhere.
+Open http://localhost:5173:
 
-### Useful scripts
+- Resident: **Register** → verify OTP → sign in → `/app`.
+- Host owner: **Login → Host login** (or http://localhost:5173/host/login) → email + password + OTP → `/host`.
+
+On first startup the backend creates/updates the host owner from `HOST_EMAIL` /
+`HOST_PASSWORD`, creates the "Demo Smart Home" household (45 days of labelled
+DEMO history), and, when `AUTO_START_SIMULATION=true`, starts its simulation.
+New registrations get 5 rooms (living room, bedroom 1, bedroom 2, kitchen,
+bathroom), ESP32 nodes, PZEM/PIR/BLE sensors, a wearable band for the resident,
+30 days of labelled DEMO history, a forecast and recommendations.
+
+### Tests
 
 ```bash
 cd backend
-PYTHONPATH=. ../.venv/Scripts/python scripts/seed.py --reset --accounts 160 --seed 42
-PYTHONPATH=. ../.venv/Scripts/python scripts/train.py --force
-PYTHONPATH=. ../.venv/Scripts/python scripts/smoke_test.py http://127.0.0.1:8011
-PYTHONPATH=. ../.venv/Scripts/python -m pytest
+../.venv/Scripts/python -m pytest -q
 ```
 
----
+21 backend tests cover registration and OTP (correct, incorrect, expired,
+resend, cooldown, delivery failure, duplicate registration, verification
+enforced), login/lockout/password reset/logout, role separation (resident cannot
+call host APIs, host-only login, direct URL protection at the API level),
+IoT ingestion (valid reading, invalid value, missing readings watchdog, device
+disconnection, delayed sync, simultaneous rooms) and dashboard calculations
+(attribution, shared split, wastage thresholds, room cards, analytics). The
+frontend build check is `cd frontend && npm run build` (TypeScript + Vite).
 
-## First account
+## 7. Enable Simulation Mode
 
-There are no built-in logins. The first account is created once, on startup, while the user table is
-empty, from environment variables (see `backend/.env.example`):
+Simulation Mode is controlled from the **Host Console → Simulation Mode**.
 
-| Variable | Purpose |
-| --- | --- |
-| `BOOTSTRAP_EMAIL` | Sign-in address of the first account |
-| `BOOTSTRAP_PASSWORD` | Its password; if unset, one is generated and logged once |
-| `BOOTSTRAP_NAME` | Display name (default: *Platform Administrator*) |
-| `BOOTSTRAP_ROLE` | `analyst`, `senior_analyst` or `admin` (default: `admin`) |
+- `AUTO_START_SIMULATION=true` (default) starts simulation for newly registered/created households; the built-in Demo Smart Home also starts in simulation.
+- `SIM_TICK_SECONDS` (default 4) sets tick length; room/main readings are persisted every 4th tick (`READING_EVERY_TICKS=4`) while occupancy, BLE and device-status events are processed every tick.
+- `SEED_DEMO_DATA=true` (default) seeds labelled history so charts and models work immediately. Set `false` for a clean hardware-only database.
+- Hosts can start, pause, reset (re-seeds 45 days of DEMO baseline), toggle room occupancy, move residents, inject power spikes, disconnect/reconnect devices and trigger sample wastage events.
+- Frontend pages refresh live via `/ws/updates` (WebSocket) and show a **DEMO DATA** badge wherever simulated data appears. The simulation writes through the same ingestion pipeline as real devices, with `source="simulation"`.
 
-Passwords are stored as PBKDF2-HMAC-SHA256 hashes. Once any user exists the bootstrap step does
-nothing, so restarts and redeploys never recreate or reset accounts. Additional accounts are created
-by inserting a row with a password hash from `app.security.security.hash_password`.
+## 8. Connect ESP32 devices
 
-### Email verification, password reset and two-factor
+Full guide: **`docs/HARDWARE.md`** (wiring, safety, firmware libraries, topics, registration, verification, troubleshooting). MQTT payloads: **`iot/mqtt/README.md`**.
 
-* New accounts start unusable: `POST /api/auth/register` creates the user and emails a 6-digit code,
-  and `POST /api/auth/verify-email` must accept it before login succeeds. `POST /api/auth/resend-code`
-  issues another (throttled per address and purpose).
-* `POST /api/auth/forgot-password` issues a single-use reset code; `POST /api/auth/reset-password`
-  sets the new password and confirms the address at the same time. Unknown addresses get the same
-  response, so accounts cannot be enumerated.
-* Codes are generated with `secrets`, stored only as HMAC-SHA256 hashes, expire (10 minutes by
-  default), allow a bounded number of attempts and are consumed on success. Every step is audited.
-* Two-factor: `POST /api/auth/mfa/setup` (password required) returns a TOTP secret and `otpauth://`
-  URI for any authenticator app; `mfa/enable` confirms one code. Login then returns `mfa_required`
-  with a 5-minute challenge token that only `POST /api/auth/mfa/verify` accepts — the challenge cannot
-  be used as a session token, and the last accepted time step is stored so codes cannot be replayed.
-  Disabling needs the password plus a current code.
-* Mail is sent over an HTTPS API, never SMTP: free instances on Render and similar hosts cannot reach
-  outbound SMTP ports (25, 465, 587). SMTP2GO, Mailjet, SendGrid and Brevo are all supported; set the
-  credential for any one of them and it becomes the active provider. Without a provider the code is
-  written to the server log so local development works. The API only returns `dev_code` when no
-  provider is configured **and** `ENVIRONMENT` is not `production`.
-* `ALLOW_REGISTRATION=false` closes self-service sign-up; existing accounts keep working.
+Summary:
 
----
+1. Flash `iot/esp32/main_meter_node/main_meter_node.ino` and `iot/esp32/room_node/room_node.ino` (ESP32 + PZEM-004T v3 + PIR + BLE scan) and `iot/esp32/ble_band/ble_band.ino` for a development band.
+2. Register the devices in **Host Console → IoT Device Management** (main_meter / room_node) and assign residents' wearable IDs.
+3. Publish to MQTT topics `home/{household_id}/main/energy`, `home/{household_id}/room/{room_id}/energy|occupancy|ble`, `home/{household_id}/device/{device_id}/status`.
+4. Deliver to the backend either by setting `MQTT_ENABLED=true` + `MQTT_BROKER_URL` (backend subscribes) **or** by running `iot/gateway/gateway.py` on a home gateway (buffers to SQLite while offline, syncs to REST with `X-IoT-Key`, logs last successful sync). Use one path at a time.
+5. Hardware readings are stored with `source="hardware"` and `is_demo=false`. For a quick MQTT test without hardware use `iot/simulation/simulate_mqtt.py`.
 
-## Configuration
+> Mains installation of the PZEM and CT clamp must be done by a qualified electrician. Never connect mains voltage to ESP32 pins, and never modify the utility meter.
 
-Copy `.env.example` to `.env` at the repository root (or `backend/.env`). Only the backend reads
-these values.
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `DATABASE_URL` | SQLite at `backend/data/trustnet.db` | Set to `postgresql+psycopg://user:pass@host/db` for PostgreSQL |
-| `GEMINI_API_KEY` | empty | Enables Gemini explanations; empty uses the local fallback |
-| `GEMINI_MODEL` | `gemini-2.0-flash` | Any Gemini model name you have access to |
-| `SECRET_KEY` | dev placeholder | HMAC signing key for session tokens — change in production |
-| `FRONTEND_ORIGIN` | `http://localhost:5173` | CORS allow-list |
-| `EXTRA_ORIGINS` | localhost variants | Additional CORS origins |
-| `RISK_W_*` | 0.35 / 0.30 / 0.20 / 0.15 | Initial risk weights (normalised at runtime) |
-| `RISK_THRESHOLD_*` | 40 / 60 / 78 | Band boundaries |
-| `ALERT_THRESHOLD` | 55 | Minimum score to create an alert |
-| `IF_CONTAMINATION` | 0.06 | Isolation Forest contamination |
-| `XGB_THRESHOLD` | 0.5 | XGBoost decision threshold |
-| `AUTOENCODER_ENABLED` | false | Runs the optional autoencoder experiment at startup |
-| `SIMULATION_INTERVAL_SECONDS` | 2.5 | Default simulation tick interval |
-| `EMAIL_PROVIDER` | auto | Forces `smtp2go`, `mailjet`, `sendgrid` or `brevo`; otherwise the first configured provider is used |
-| `EMAIL_FROM` | empty | Verified sender address at the active provider |
-| `EMAIL_FROM_NAME` | `Global TrustNet` | Display name on outgoing mail |
-| `SMTP2GO_API_KEY` | empty | SMTP2GO API key |
-| `MAILJET_API_KEY` / `MAILJET_API_SECRET` | empty | Mailjet API key and secret |
-| `SENDGRID_API_KEY` | empty | SendGrid API key |
-| `BREVO_API_KEY` | empty | Brevo API key (needs transactional sending activated by Brevo support) |
-| `ALLOW_REGISTRATION` | true | Self-service sign-up |
-| `REQUIRE_EMAIL_VERIFICATION` | true | Block login until the email code is accepted |
-| `OTP_TTL_MINUTES` | 10 | Code lifetime |
-| `OTP_MAX_ATTEMPTS` | 5 | Wrong guesses before a code is burnt |
-| `OTP_RESEND_SECONDS` | 60 | Minimum gap between code requests |
-| `MFA_ISSUER` | `Global TrustNet` | Label shown in authenticator apps |
-
-PostgreSQL is supported but requires `psycopg` (included in `requirements.txt`).
-
----
-
-## Gemini assistant setup
-
-1. Create an API key in Google AI Studio for the Gemini API.
-2. Add it to your untracked `.env`:
-   ```
-   GEMINI_API_KEY=your-key-here
-   GEMINI_MODEL=gemini-2.0-flash
-   ```
-3. Restart the API. `GET /api/settings/system` reports `ai.configured: true`.
-
-The assistant receives only a compact summary of synthetic alert data, is instructed never to
-recalculate scores, invent evidence, imply guilt or recommend automatic blocking. When the key is
-missing, quota-limited or the call fails, a deterministic local explainer built from the same alert
-payload answers instead — the UI labels which source produced the text.
-
----
-
-## Machine learning methodology
-
-### Feature engineering (`backend/app/ml/features.py`)
-
-24 parameters per outgoing transaction, computed from prior activity only:
-
-* **Amount** — amount, prior average, prior median, MAD, standard deviation, robust z-score, classic
-  z-score, EWMA, max usual amount, cumulative value.
-* **Frequency** — 24 h / 7 d / 30 d counts, interval since previous transfer, dormant-account
-  reactivation, activity vs historical weekly rate.
-* **Recipients** — new recipients in 24 h, unique recipients, diversity ratio, new-recipient flag,
-  relationship change.
-* **Capacity** — verified income, income-to-transfer ratio, available funds, savings, source-of-funds
-  consistency.
-* **Network** — funding-account intermediaries (7 d), return-edge/shared-upstream circular proxy,
-  rapid dispersal, cross-border count, inbound/outbound amount correlation, splitting indicator,
-  holding time, destination-country variation.
-
-### Model 1 — Isolation Forest
-
-240 trees, contamination 0.06, trained on the synthetic feature matrix. The raw
-`-score_samples` value is mapped to a **calibrated anomaly percentile 0–100** against the training
-distribution (`100 × P_train(raw ≤ raw(x))`). This is an anomaly ranking, not a fraud probability —
-stated in the API, UI and metadata.
-
-Held-out results (independent corpus, seed 91): ROC AUC **0.938**, mean score 91.1 for suspicious vs
-47.6 for normal transactions, 9.8 % of test rows flagged.
-
-### Model 2 — XGBoost
-
-400 trees, depth 4, learning rate 0.06, `hist`, early stopping on the validation split. Inputs are the
-10 specified pattern features. Splits use `GroupShuffleSplit` by sender account, and evaluation uses
-a **separately generated corpus** so no account or generated scenario instance appears in training.
-
-Held-out results (1,957 rows, 242 suspicious):
-
-| Metric | Value |
-| --- | --- |
-| Precision | 0.968 |
-| Recall | 0.988 |
-| F1 | 0.978 |
-| False-positive rate | 0.47 % (8 / 1715 normal) |
-| ROC AUC | 0.9995 |
-| PR AUC | 0.9969 |
-| Confusion matrix | TN 1707 · FP 8 · FN 3 · TP 239 |
-
-**Disclosure.** Labels are scenario ground truth produced by synthetic rules. Strong separability is
-expected and does **not** imply real-world fraud-detection performance. Evaluation on a differently
-seeded corpus mitigates, but cannot eliminate, rule memorisation. The Model Lab displays this
-limitation permanently.
-
-### Model 3 — graph analysis
-
-NetworkX `MultiDiGraph`; see [Graph analysis](#graph-analysis).
-
-### Model 4 — statistical behaviour analysis
-
-Z-score, median absolute deviation (`MAD`-based robust z-score), exponentially weighted moving
-average (α = 0.25) and simple amount correlation. New accounts with no history fall back to
-documented defaults (zero deviation, 720 h interval) rather than producing undefined values; extreme
-values are clipped in the models and in UI presentation.
-
-### Model 5 — optional autoencoder
-
-A bottleneck autoencoder reconstructs the behavioural feature vector and ranks transactions by
-reconstruction-error percentile. If PyTorch is installed it trains a real torch autoencoder;
-otherwise a scikit-learn MLP with an equivalent 16→6→16 bottleneck is used and labelled as such.
-Enable with `AUTOENCODER_ENABLED=true`. It is deliberately excluded from the primary risk score.
-
-### Weight calibration
-
-On the validation split the discriminative strength (univariate ROC AUC − 0.5) of each component
-proxy is measured and normalised into suggested weights. The current suggestion is behaviour 0.285,
-graph 0.242, temporal 0.314, identity 0.159. Operators can override weights in Settings; those edits
-are normalised, audited and do not retrain the models.
-
----
-
-## Graph analysis
-
-`backend/app/graph/network.py` builds edges containing amount, timestamp, transaction id, type,
-country, direction and stored risk:
-
-* **BFS** — connected accounts with hop distances (depth-limited).
-* **DFS** — multi-hop fund-flow paths, bounded to avoid combinatorial blow-up.
-* **Cycle detection** — bounded depth-first cycles through an account plus a global cycle sweep.
-* **Degree centrality** — ranks highly connected accounts.
-* **Temporal analysis** — inbound→outbound sequences with holding time and forwarded ratio.
-* **Amount correlation** — inbound vs outbound value similarity.
-
-Graph connectivity is an **investigative estimate** of fund-flow relationships. It never proves that
-the same funds physically travelled along a path, and every graph payload carries that disclaimer.
-
----
-
-## Unified risk engine
-
-```
-R = w₁·B + w₂·G + w₃·T + w₄·I
-
-B = 0.6 × Isolation Forest percentile + 0.4 × 100 × XGBoost probability
-G = network risk (cycles, fan-in/out, rapid forwarding, cross-border, intermediaries, centrality)
-T = robust amount deviation, frequency spike, splitting, short holding time, dormancy
-I = simulated KYC state + source-of-funds consistency
-```
-
-Defaults: `w = (0.35, 0.30, 0.20, 0.15)`. Bands: low < 40, moderate 40–59.9, high 60–77.9,
-critical ≥ 78; alerts are created at ≥ 55. Weights and thresholds are runtime-configurable and
-persisted with an audit trail. Scores are priorities for investigation, not declarations of guilt.
-
----
-
-## Simulation engine
-
-The engine (`backend/app/services/simulation.py`) produces real transaction rows and pushes scored
-results over WebSocket. Scenario packs: `mixed`, `normal`, `suspicious`, `cross_border`.
-
-| Code | Scenario | Expected signal |
-| --- | --- | --- |
-| A | Normal activity | Stable baseline, low risk |
-| B | Unusual high-value transfer | Amount deviation |
-| C | Transaction splitting | Similar-value transfers in a short window |
-| D | Rapid fund movement | Short holding time, rapid dispersal |
-| E | Multi-hop transfers | Intermediary chain |
-| F | Circular transactions | Cycle detection |
-| G | Cross-border activity | Geographic variation (often legitimate) |
-| H | Legitimate high-value activity | Resources justify the amount (false-positive control) |
-
-Control it from the Overview page or via `POST /api/simulation/{start,stop,pause,resume,reset,scenario}`.
-
----
-
-## API reference
-
-All endpoints require `Authorization: Bearer <token>` except `/api/health` and `/api/auth/login`.
-
-| Method | Path | Notes |
-| --- | --- | --- |
-| GET | `/api/health` | DB, model and AI status |
-| POST | `/api/auth/login` | Returns signed token |
-| GET | `/api/auth/me` | Current user |
-| GET | `/api/dashboard/summary` | Aggregates, routes, activity, recent alerts |
-| GET | `/api/accounts` | Search, country, KYC, risk, pagination |
-| GET | `/api/accounts/{id}` | Profile, stats, fresh risk assessment |
-| GET | `/api/accounts/{id}/profile` | Baseline, recipients, history |
-| GET | `/api/accounts/{id}/transactions` | Account ledger |
-| GET | `/api/transactions` | Filters: q, country, amount, dates, risk, type, scenario, sort |
-| POST | `/api/transactions` | Writes a transaction and scores it immediately |
-| GET | `/api/transactions/{id}` | Transaction + stored assessment |
-| POST | `/api/analyze/transaction` | Existing id or what-if (`sender_id`, `receiver_id`, `amount`) |
-| POST | `/api/analyze/account/{id}` | Recompute and persist account assessment |
-| POST | `/api/analyze/network?refresh=` | Graph analysis + optional corpus rescoring |
-| GET | `/api/risk/alerts` | Filter by status/category/account |
-| GET | `/api/risk/alerts/{id}` | Evidence bundle, network, case log |
-| PATCH | `/api/risk/alerts/{id}` | Status change (senior analyst+) |
-| POST | `/api/risk/alerts/{id}/investigations` | Open case record |
-| GET | `/api/risk/score/{account_id}` | Current account risk |
-| GET | `/api/risk/stats` | Alert counts by band/status |
-| GET | `/api/graph/network` | Global graph with cycles and centrality |
-| GET | `/api/graph/account/{id}?depth=` | BFS subgraph, paths, sequences |
-| POST | `/api/simulation/start\|stop\|pause\|resume\|reset\|scenario` | Simulation control |
-| GET | `/api/simulation/status` | Engine state |
-| POST | `/api/assistant/explain` | Alert/account/transaction explanation |
-| POST | `/api/assistant/investigate` | Investigation summary |
-| GET | `/api/models/performance` | Metadata and registry |
-| GET | `/api/models/status` | Registry state |
-| POST | `/api/models/train` | Retrain (admin) |
-| GET/PUT | `/api/settings` | Read / update weights, thresholds (admin) |
-| GET | `/api/settings/audit-logs` | Audit trail (senior analyst+) |
-| GET | `/api/settings/system` | Integration and security status |
-| POST | `/api/settings/security/demo` | SHA-256 / ECDSA / AES-GCM demonstration |
-| POST | `/api/auth/register` | Self-service sign-up, sends verification code |
-| POST | `/api/auth/verify-email` | Confirm code, returns a session |
-| POST | `/api/auth/resend-code` | New verification or reset code (throttled) |
-| POST | `/api/auth/forgot-password` | Issue a reset code |
-| POST | `/api/auth/reset-password` | Reset the password with a code |
-| POST | `/api/auth/mfa/setup\|enable\|disable` | TOTP enrolment and teardown |
-| POST | `/api/auth/mfa/verify` | Complete a login challenge |
-| WS | `/ws/dashboard` | Simulation and dataset events |
-
----
-
-## Database schema
-
-`users`, `one_time_codes`, `accounts`, `financial_profiles`, `transactions`, `recipients`,
-`risk_alerts`, `risk_assessments`, `investigations`, `model_versions`, `audit_logs`,
-`system_settings`.
-
-Primary and foreign keys, indexes on sender/receiver/time, alert creation time and assessment
-account/time. Model outputs live in `risk_assessments` and `risk_alerts`, never overwriting raw
-transaction fields except the derived `risk_score` / `risk_category` columns.
-
-Seeded deterministically with `scripts/seed.py` (same seed → same dataset).
-
----
-
-## Security
-
-* PBKDF2-HMAC-SHA256 password hashing with per-user salt and 210k iterations.
-* HMAC-SHA256 signed session tokens with 12-hour expiry (JWT-like, no external dependency).
-* Role-based access control enforced through FastAPI dependencies: analyst, senior analyst, admin.
-* Pydantic request validation, bounded query parameters and consistent HTTP status codes.
-* CORS restricted to configured frontend origins.
-* SHA-256 canonical transaction integrity hashes stored with each transaction.
-* ECDSA P-256 signing and AES-256-GCM at-rest encryption demonstrations (clearly labelled demos, not
-  a KYC provider or HSM).
-* Audit logging for logins, analysis runs, alert changes, simulations, settings and investigations.
-* Secrets are read only by the backend from environment variables; the frontend receives status flags
-  only. `.env` and model binaries are git-ignored.
-
-For production: terminate TLS, rotate `SECRET_KEY`, set a strong `BOOTSTRAP_PASSWORD` before the
-first boot, move to PostgreSQL with least-privilege credentials, and place the API behind a gateway.
-
----
-
-## Testing
+## 9. Push updates to GitHub
 
 ```bash
-cd backend
-PYTHONPATH=. ../.venv/Scripts/python -m pytest
+git status
+git add -A
+git commit -m "Describe the change"
+git push
 ```
 
-11 integration tests cover health, auth/RBAC, dashboard, accounts, transaction filters, analysis
-(including what-if), alerts and evidence, graph integrity, simulation generation, assistant fallback,
-model metrics consistency and the WebSocket handshake. All pass.
+Never commit `.env`, `backend/.env`, `.secrets/`, database files, model joblib
+files or any API keys/passwords. `.gitignore` already excludes them. GitHub is
+the source-code host only — GitHub Pages is not suitable for the FastAPI backend,
+PostgreSQL or OTP delivery.
 
-With the API running:
+## 10. Deploy the frontend to Vercel
 
-```bash
-PYTHONPATH=. ../.venv/Scripts/python scripts/smoke_test.py http://127.0.0.1:8011
-```
+1. Import the GitHub repository in Vercel; set **Root Directory** = `frontend`.
+2. Build `npm run build`, output `dist` (`frontend/vercel.json` already sets this and rewrites all non-asset routes to `/index.html`, so nested pages survive a refresh).
+3. Add environment variable `VITE_API_URL=https://<your-render-backend>.onrender.com`.
+4. Deploy; automatic deployments follow pushes to the production branch.
+5. Set the resulting Vercel URL as `FRONTEND_ORIGIN` on Render.
 
-The smoke script performs 40 checks across every endpoint, RBAC edge cases and a live simulation
-tick.
+## 11. Deploy the backend to Render
 
-Frontend checks: `npm run build` (TypeScript + Vite production build). The UI was exercised in a
-browser for login, overview, transactions, account profile, network, investigation centre, assistant,
-model lab and settings.
+1. Push the repository (contains `render.yaml`).
+2. Render → **New → Blueprint** → select the repository → fill the prompted secrets: `HOST_EMAIL`, `HOST_PASSWORD`, `EMAIL_FROM`, `RESEND_API_KEY`, `FRONTEND_ORIGIN`.
+3. Render provisions PostgreSQL `smart-home-energy-db` and the web service `smart-home-energy-api` (root `backend`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers`, health check `/health`, `SECRET_KEY` and `IOT_API_KEY` generated).
+4. For a manual service use the settings in `docs/DEPLOYMENT.md` §2 Option B.
+5. Production requires `IOT_API_KEY` for hardware ingestion; OTP email requires a configured provider (see §5 above).
 
----
+## 12. Verify the production application
 
-## Docker
+Follow the checklist in `docs/DEPLOYMENT.md` §4: `/health` shows PostgreSQL
+connected and email configured; landing page and nested routes load over HTTPS;
+registration → real OTP email → verification → sign-in works; wrong/expired/resend
+OTP behave correctly; host login requires password + OTP; resident accounts get
+403 on host APIs; dashboards show live simulated DEMO DATA; host simulation
+controls work; CSV/PDF reports download.
 
-```bash
-docker compose up --build
-```
+> **Only state that production OTP works after a real delivered email has been
+> verified on the deployed backend.** Deployment URLs and live status are
+> reported separately once actually deployed.
 
-Runs PostgreSQL 16, the FastAPI service (port 8011) and an nginx-served frontend (port 8080) that
-proxies `/api` and `/ws` to the API. Environment values can be overridden with a root `.env`.
+## API overview
 
----
+All routes are mounted at the backend root (no `/api` prefix). Full interactive
+schema: `/docs` (Swagger UI) and `/openapi.json`.
 
-## Deploying to GitHub
+| Group | Endpoints |
+|---|---|
+| Auth | `POST /auth/register`, `/auth/verify-otp`, `/auth/resend-otp`, `/auth/login`, `/auth/host/login`, `/auth/host/resend-otp`, `/auth/host/verify-otp`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`, `GET /auth/me` |
+| Resident | `GET/PATCH /resident/profile`, `GET /resident/dashboard`, `/resident/energy`, `/resident/settings`, `PATCH /resident/settings`, `POST /resident/change-password`, `/resident/notifications*`, `/resident/recommendations*`, `GET /resident/reports` |
+| Household | `GET /household/details`, `/household/energy`, `/household/rooms`, `/household/reports` |
+| Rooms | `GET /rooms`, `/rooms/{id}`, `/rooms/{id}/energy`, `/rooms/{id}/occupancy` |
+| IoT | `POST /iot/energy-reading`, `/iot/occupancy-event`, `/iot/ble-event`, `/iot/device-status` (`X-IoT-Key`) |
+| Analytics | `GET /analytics/consumption`, `/analytics/predictions`, `/analytics/wastage`, `/analytics/recommendations` |
+| Host (owner only) | `GET /host/dashboard`, `/host/households`, `POST/PATCH /host/households*`, `GET/POST/PATCH /host/residents*`, `GET /host/users`, `PATCH /host/users/{id}`, `GET/POST/PATCH /host/devices*`, `GET/PATCH /host/sensors*`, `GET/POST/PATCH /host/rooms*`, `GET /host/energy`, `GET/PATCH /host/wastage*`, `GET/PATCH /host/alerts*`, `GET /host/analytics`, `POST /host/analytics/retrain`, `GET /host/reports`, `GET/PATCH /host/settings`, `GET /host/audit-logs`, `GET /host/security`, `GET /host/contact-messages` |
+| Simulation (host only) | `GET /simulation/status`, `POST /simulation/start`, `/pause`, `/reset`, `/occupancy`, `/resident-move`, `/power-spike`, `/disconnect`, `/trigger-wastage` |
+| Public | `GET /health`, `/public/info`, `/public/stats`, `POST /public/contact` |
+| WebSocket | `WS /ws/updates?token=<access token>` — events `sim_tick`, `reading`, `occupancy`, `ble`, `wastage`, `notification`, `simulation` |
 
-The repository is initialised locally with a clean commit. To publish it:
+## Data honesty and limitations
 
-```bash
-# create an empty repository in your GitHub account, then:
-git remote add origin https://github.com/<your-account>/global-trustnet.git
-git branch -M main
-git push -u origin main
-```
+- Simulated rows always carry `is_demo=true` and `source="simulation"`; the UI shows **DEMO DATA** badges. Hardware rows use `source="hardware"` and `is_demo=false`.
+- BLE RSSI gives an approximate room, not a precise position. Unidentified BLE sightings are not assigned to a resident.
+- Main meter − sum of rooms difference is shown with its explanation (wiring losses, unmonitored circuits, accuracy, rooms without sensors).
+- Forecast accuracy figures come only from real holdout metrics when XGBoost was used; the mean-baseline fallback reports none.
+- Isolation Forest scores are anomaly percentiles, not probabilities of wastage.
+- Savings, forecast bills and wastage costs are estimates, not guarantees.
+- Host-created resident profiles have no sign-in account; residents create their own account from the registration page. Roles are never changeable through the API.
+- Prototype scope: single-region Render deployment, single Uvicorn worker (simulation ticks run in-process), free tiers sleep after inactivity.
 
-No remote is configured and no credentials are stored in this workspace, so pushing must be done by
-the account owner. Before publishing, confirm `.env` is untracked, `SECRET_KEY` is not a real secret,
-and `backend/data/*.db` / trained artifacts remain ignored.
+## License
 
-GitHub hosts the source, not the running app: GitHub Pages serves static files only, so it cannot run
-the FastAPI service, the models or the WebSocket feed. A public deployment needs a Python host plus
-PostgreSQL; the frontend is a static Vite build and can sit on the same host or any static host.
-
-### Deploying with Render
-
-The repository includes `render.yaml`, a Render Blueprint that provisions the API, the static site and
-an optional PostgreSQL database in one step:
-
-1. Push the repository to GitHub (steps above).
-2. In Render: **New → Blueprint**, pick the repository. Render reads `render.yaml`.
-3. Fill the values it prompts for (`sync: false`):
-   - `GEMINI_API_KEY` — optional, see below. Leave blank to keep the local explainer.
-   - `FRONTEND_ORIGIN` — the static site URL once it exists, e.g. `https://trustnet-web.onrender.com`.
-   - `VITE_API_URL` — the API URL, e.g. `https://trustnet-api.onrender.com`, then trigger a redeploy of
-     `trustnet-web` so the build picks it up.
-   - `EMAIL_FROM` and one provider credential (`SMTP2GO_API_KEY`, or `MAILJET_API_KEY` +
-     `MAILJET_API_SECRET`, or `SENDGRID_API_KEY`) so verification codes can be delivered. Leave them
-     empty and codes only reach the server log.
-4. Open the API's `/api/health`; the first boot seeds synthetic data and trains the models, so expect
-   a slow start. `SECRET_KEY` is generated automatically and never committed.
-
-`DATABASE_URL` is injected from the managed database; `postgresql://` URLs are rewritten to the
-`psycopg` 3 driver at startup. On free tiers the service sleeps when idle and the filesystem is
-ephemeral, so PostgreSQL (not SQLite) is required for data to survive a restart.
-
-### Where the Gemini key goes
-
-Get a key from Google AI Studio (https://aistudio.google.com/apikey → *Create API key*), then:
-
-- **Locally:** `GEMINI_API_KEY=...` in `backend/.env` (gitignored), restart uvicorn.
-- **Hosted:** the `GEMINI_API_KEY` environment variable in the Render service settings.
-
-It is read only by the backend (`app/config.py`) and sent only to Google. Never place it in
-`frontend/`, `VITE_*` variables, or any committed file: Vite inlines those into the browser bundle.
-Confirm it took effect with `GET /api/settings` (`ai_configured: true`) or the Settings page.
-
----
-
-## Limitations and non-goals
-
-* All accounts, transactions, KYC and resources are synthetic. No real bank or customer data.
-* The models are real, but the labels are rule-derived; the metrics are not production claims.
-* Graph paths estimate fund-flow relationships, not proven physical money movement.
-* Isolation Forest gives anomaly rankings, not probabilities of fraud.
-* The AI assistant explains stored evidence; it cannot recalculate scores and may fall back to
-  deterministic templates.
-* No automated account blocking, reporting or enforcement is implemented by design.
-* Authentication is a single provisioned account without self-service reset; rate limiting is
-  in-memory and storage is local to the instance.
+Academic / prototype project. No warranty. Third-party libraries and services
+(React, FastAPI, XGBoost, scikit-learn, Render, Vercel, email providers) keep
+their own licenses and terms.

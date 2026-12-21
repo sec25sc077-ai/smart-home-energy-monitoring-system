@@ -1,308 +1,448 @@
-"""Pydantic request/response schemas."""
+"""Pydantic request schemas and validators."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+
+MOBILE_RE = re.compile(r"^\+?[1-9]\d{9,14}$")
+PASSWORD_SPECIAL = re.compile(r"[^A-Za-z0-9]")
 
 
-class ORMModel(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+def validate_password_strength(password: str) -> str:
+    if len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
+    if len(password) > 128:
+        raise ValueError("Password must be at most 128 characters long.")
+    if not re.search(r"[A-Z]", password):
+        raise ValueError("Password must include an uppercase letter.")
+    if not re.search(r"[a-z]", password):
+        raise ValueError("Password must include a lowercase letter.")
+    if not re.search(r"\d", password):
+        raise ValueError("Password must include a number.")
+    if not PASSWORD_SPECIAL.search(password):
+        raise ValueError("Password must include a special character.")
+    return password
+
+
+def normalize_mobile(value: str) -> str:
+    cleaned = re.sub(r"[\s\-()]", "", value or "")
+    if not MOBILE_RE.match(cleaned):
+        raise ValueError("Enter a valid mobile number (10 to 15 digits, optional leading +).")
+    return cleaned
 
 
 # --------------------------------------------------------------------------- #
 # Auth
 # --------------------------------------------------------------------------- #
-class LoginRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=200)
-    password: str = Field(min_length=1, max_length=200)
-    # Which door the browser used: the host (operator) console or the user
-    # workspace. Omitted means "no portal check" for non-browser clients.
-    portal: Literal["host", "user"] | None = None
-
-
-class UserOut(ORMModel):
-    email: str
-    name: str
-    role: str
-    email_verified: bool = False
-    mfa_enabled: bool = False
-
-
-class LoginResponse(BaseModel):
-    token: str | None = None
-    user: UserOut
-    expires_in: int = 0
-    mfa_required: bool = False
-    challenge: str | None = None
-
-
 class RegisterRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=200)
-    name: str = Field(min_length=1, max_length=120)
-    password: str = Field(min_length=10, max_length=200)
+    full_name: str = Field(min_length=2, max_length=100)
+    email: EmailStr
+    mobile: str
+    password: str
+    confirm_password: str
+    household_name: str = Field(min_length=2, max_length=120)
+    address: str = Field(min_length=5, max_length=255)
+    agree_terms: bool
 
-    @field_validator("email")
+    @field_validator("full_name", "household_name", "address")
     @classmethod
-    def _email_shape(cls, value: str) -> str:
-        cleaned = value.strip().lower()
-        if "@" not in cleaned or cleaned.startswith("@") or cleaned.endswith("@"):
-            raise ValueError("Enter a valid email address")
-        return cleaned
+    def _strip(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, value: str) -> str:
+        return normalize_mobile(value)
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, value: str) -> str:
+        return validate_password_strength(value)
+
+    @model_validator(mode="after")
+    def _check(self) -> "RegisterRequest":
+        if self.password != self.confirm_password:
+            raise ValueError("Password and confirm password do not match.")
+        if not self.agree_terms:
+            raise ValueError("You must agree to the Terms of Service and Privacy Policy.")
+        return self
 
 
-class AuthMessage(BaseModel):
-    message: str
-    delivery: str | None = None
-    dev_code: str | None = None
+class VerifyOTPRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6)
 
 
-class VerifyEmailRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=200)
-    code: str = Field(min_length=4, max_length=10)
+class ResendOTPRequest(BaseModel):
+    email: EmailStr
+    purpose: str = "register"
 
 
-class ResendCodeRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=200)
-    purpose: Literal["email_verify", "password_reset"] = "email_verify"
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+
+class HostOTPVerifyRequest(BaseModel):
+    challenge: str
+    code: str = Field(min_length=6, max_length=6)
 
 
 class ForgotPasswordRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=200)
+    email: EmailStr
 
 
 class ResetPasswordRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=200)
-    code: str = Field(min_length=4, max_length=10)
-    new_password: str = Field(min_length=10, max_length=200)
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6)
+    new_password: str
+    confirm_password: str
 
-
-class MfaChallengeRequest(BaseModel):
-    challenge: str = Field(min_length=10, max_length=4000)
-    code: str = Field(min_length=6, max_length=10)
-
-
-class MfaSetupRequest(BaseModel):
-    password: str = Field(min_length=1, max_length=200)
-
-
-class MfaSetupResponse(BaseModel):
-    secret: str
-    otpauth_uri: str
-    mfa_enabled: bool
-
-
-class MfaEnableRequest(BaseModel):
-    code: str = Field(min_length=6, max_length=10)
-
-
-class MfaDisableRequest(BaseModel):
-    password: str = Field(min_length=1, max_length=200)
-    code: str = Field(min_length=6, max_length=10)
-
-
-# --------------------------------------------------------------------------- #
-# Accounts
-# --------------------------------------------------------------------------- #
-class AccountOut(ORMModel):
-    id: str
-    holder_name: str
-    account_type: str
-    country: str
-    city: str
-    currency: str
-    opened_at: datetime
-    kyc_status: str
-    verified_income: float
-    available_funds: float
-    savings: float
-    source_of_funds: str
-    status: str
-
-
-class ProfileOut(ORMModel):
-    account_id: str
-    avg_amount: float
-    median_amount: float
-    mad_amount: float
-    std_amount: float
-    max_usual_amount: float
-    ewm_amount: float
-    txn_count: int
-    daily_count: int
-    weekly_count: int
-    monthly_count: int
-    unique_recipients: int
-    recipient_diversity: float
-    last_activity_at: datetime | None
-    updated_at: datetime
-
-
-class TransactionOut(ORMModel):
-    id: str
-    sender_id: str
-    receiver_id: str
-    amount: float
-    currency: str
-    sender_country: str
-    receiver_country: str
-    timestamp: datetime
-    tx_type: str
-    channel: str
-    status: str
-    is_cross_border: bool
-    scenario: str
-    integrity_hash: str
-    risk_score: float | None
-    risk_category: str | None
-
-
-class TransactionCreate(BaseModel):
-    sender_id: str = Field(min_length=2, max_length=32)
-    receiver_id: str = Field(min_length=2, max_length=32)
-    amount: float = Field(gt=0, le=100_000_000)
-    currency: str = Field(default="USD", max_length=8)
-    tx_type: Literal["transfer", "wire", "card", "cash_deposit", "crypto"] = "transfer"
-    channel: str = Field(default="api", max_length=32)
-    notes: str = Field(default="", max_length=500)
-    timestamp: datetime | None = None
-
-    @field_validator("sender_id", "receiver_id")
+    @field_validator("new_password")
     @classmethod
-    def strip_ids(cls, value: str) -> str:
-        return value.strip()
+    def _password(cls, value: str) -> str:
+        return validate_password_strength(value)
+
+    @model_validator(mode="after")
+    def _match(self) -> "ResetPasswordRequest":
+        if self.new_password != self.confirm_password:
+            raise ValueError("Password and confirm password do not match.")
+        return self
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+    confirm_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def _password(cls, value: str) -> str:
+        return validate_password_strength(value)
+
+    @model_validator(mode="after")
+    def _match(self) -> "ChangePasswordRequest":
+        if self.new_password != self.confirm_password:
+            raise ValueError("Password and confirm password do not match.")
+        return self
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: Optional[str] = None
+
+
+class ContactRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    subject: str = Field(default="", max_length=160)
+    message: str = Field(min_length=10, max_length=4000)
 
 
 # --------------------------------------------------------------------------- #
-# Analysis / risk
+# IoT ingestion
 # --------------------------------------------------------------------------- #
-class TransactionAnalyzeRequest(BaseModel):
-    transaction_id: str | None = None
-    sender_id: str | None = None
-    receiver_id: str | None = None
-    amount: float | None = Field(default=None, gt=0)
-    currency: str = "USD"
-    tx_type: str = "transfer"
+class EnergyReadingIn(BaseModel):
+    device_id: str = Field(min_length=1, max_length=64)
+    sensor_id: str = Field(default="", max_length=64)
+    room_id: Optional[int] = None
+    household_id: Optional[int] = None
+    ts: Optional[datetime] = None
+    voltage: float = 230.0
+    current: float = 0.0
+    power: float = 0.0
+    energy_kwh: float = 0.0
+    total_kwh: Optional[float] = None
+    frequency: Optional[float] = None
+    power_factor: Optional[float] = None
+    source: Optional[str] = None
+
+    @field_validator("voltage", "current", "power", "energy_kwh")
+    @classmethod
+    def _finite_non_negative(cls, value: float) -> float:
+        if value != value or value in (float("inf"), float("-inf")):
+            raise ValueError("Sensor value must be a finite number.")
+        if value < 0:
+            raise ValueError("Sensor value cannot be negative.")
+        if value > 100_000:
+            raise ValueError("Sensor value is outside the plausible range.")
+        return value
 
 
-class ReasonOut(BaseModel):
-    code: str
-    label: str
-    detail: str
-    weight: float = 0.0
+class OccupancyEventIn(BaseModel):
+    room_id: int
+    device_id: str = ""
+    sensor_id: str = ""
+    state: str = "motion"
+    ts: Optional[datetime] = None
+    source: Optional[str] = None
+
+    @field_validator("state")
+    @classmethod
+    def _state(cls, value: str) -> str:
+        v = value.lower().strip()
+        if v not in {"motion", "clear", "occupied", "unoccupied", "uncertain"}:
+            raise ValueError("state must be motion, clear, occupied, unoccupied or uncertain")
+        return v
 
 
-class AssessmentOut(BaseModel):
-    account_id: str
-    transaction_id: str | None = None
-    behaviour_score: float
-    graph_score: float
-    temporal_score: float
-    identity_score: float
-    overall: float
-    category: str
-    weights: dict[str, float]
-    reasons: list[ReasonOut] = []
-    features: dict[str, Any] = {}
-    model_outputs: dict[str, Any] = {}
-    created_at: datetime | None = None
+class BLEEventIn(BaseModel):
+    room_id: int
+    wearable_id: str = Field(min_length=1, max_length=64)
+    receiver_device_id: str = ""
+    rssi: int = -70
+    ts: Optional[datetime] = None
+    source: Optional[str] = None
+
+    @field_validator("rssi")
+    @classmethod
+    def _rssi(cls, value: int) -> int:
+        if value < -120 or value > 20:
+            raise ValueError("RSSI must be between -120 and 20 dBm")
+        return value
 
 
-class AlertOut(ORMModel):
-    id: str
-    account_id: str
-    transaction_id: str | None
-    risk_score: float
-    category: str
+class DeviceStatusIn(BaseModel):
+    device_id: str = Field(min_length=1, max_length=64)
+    status: str = "online"
+    ip_address: Optional[str] = None
+    firmware_version: Optional[str] = None
+    ts: Optional[datetime] = None
+
+    @field_validator("status")
+    @classmethod
+    def _status(cls, value: str) -> str:
+        v = value.lower().strip()
+        if v not in {"online", "offline", "error"}:
+            raise ValueError("status must be online, offline or error")
+        return v
+
+
+# --------------------------------------------------------------------------- #
+# Resident settings / profile
+# --------------------------------------------------------------------------- #
+class ProfileUpdate(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    mobile: Optional[str] = None
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, value: Optional[str]) -> Optional[str]:
+        return normalize_mobile(value) if value else value
+
+
+class ResidentSettingsUpdate(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    mobile: Optional[str] = None
+    household_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    address: Optional[str] = Field(default=None, min_length=5, max_length=255)
+    tariff_rate: Optional[float] = Field(default=None, ge=0, le=100)
+    monthly_budget: Optional[float] = Field(default=None, ge=0, le=10_000_000)
+    wastage_power_threshold_w: Optional[float] = Field(default=None, ge=5, le=20000)
+    wastage_duration_seconds: Optional[int] = Field(default=None, ge=5, le=3600)
+    occupancy_timeout_seconds: Optional[int] = Field(default=None, ge=10, le=3600)
+    baseline_exempt_w: Optional[float] = Field(default=None, ge=0, le=5000)
+    high_power_threshold_w: Optional[float] = Field(default=None, ge=100, le=20000)
+    notify_in_app: Optional[bool] = None
+    notify_email: Optional[bool] = None
+    privacy_share_analytics: Optional[bool] = None
+    night_start_hour: Optional[int] = Field(default=None, ge=0, le=23)
+    night_end_hour: Optional[int] = Field(default=None, ge=0, le=23)
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, value: Optional[str]) -> Optional[str]:
+        return normalize_mobile(value) if value else value
+
+
+class NotificationPrefsUpdate(BaseModel):
+    notify_in_app: bool
+
+
+# --------------------------------------------------------------------------- #
+# Host management
+# --------------------------------------------------------------------------- #
+class HouseholdCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    address: str = Field(min_length=3, max_length=255)
+    tariff_rate: float = Field(default=7.5, ge=0, le=1000)
+    monthly_budget: float = Field(default=3000, ge=0)
+    owner_name: Optional[str] = Field(default=None, max_length=120)
+    owner_email: Optional[EmailStr] = None
+
+
+class HouseholdUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    address: Optional[str] = Field(default=None, min_length=3, max_length=255)
+    is_active: Optional[bool] = None
+    tariff_rate: Optional[float] = Field(default=None, ge=0, le=1000)
+    monthly_budget: Optional[float] = Field(default=None, ge=0)
+    wastage_power_threshold_w: Optional[float] = Field(default=None, ge=5, le=20000)
+    wastage_duration_seconds: Optional[int] = Field(default=None, ge=5, le=3600)
+    occupancy_timeout_seconds: Optional[int] = Field(default=None, ge=10, le=3600)
+
+
+class ResidentCreate(BaseModel):
+    household_id: int
+    full_name: str = Field(min_length=2, max_length=120)
+    email: Optional[EmailStr] = None
+    mobile: Optional[str] = None
+    wearable_id: Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, value: Optional[str]) -> Optional[str]:
+        return normalize_mobile(value) if value else value
+
+
+class ResidentUpdate(BaseModel):
+    household_id: Optional[int] = None
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    email: Optional[EmailStr] = None
+    mobile: Optional[str] = None
+    is_active: Optional[bool] = None
+    wearable_id: Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, value: Optional[str]) -> Optional[str]:
+        return normalize_mobile(value) if value else value
+
+
+class UserAdminUpdate(BaseModel):
+    is_active: Optional[bool] = None
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    mobile: Optional[str] = None
+    household_id: Optional[int] = None
+    resident_id: Optional[int] = None
+    unlock: Optional[bool] = None
+
+    @field_validator("mobile")
+    @classmethod
+    def _mobile(cls, value: Optional[str]) -> Optional[str]:
+        return normalize_mobile(value) if value else value
+
+
+class DeviceCreate(BaseModel):
+    household_id: int
+    device_id: str = Field(min_length=3, max_length=64)
+    name: str = Field(min_length=2, max_length=120)
+    device_type: str = Field(default="room_node", max_length=32)
+    room_id: Optional[int] = None
+    firmware_version: str = Field(default="1.0.0", max_length=32)
+    sensor_type: Optional[str] = Field(default=None, max_length=32)
+    ip_address: Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("device_id")
+    @classmethod
+    def _device_id(cls, value: str) -> str:
+        cleaned = value.strip().upper().replace(" ", "-")
+        if not re.fullmatch(r"[A-Z0-9][A-Z0-9\-_.]{2,63}", cleaned):
+            raise ValueError("Device ID may contain letters, numbers, dash, dot and underscore only.")
+        return cleaned
+
+
+class DeviceUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    device_type: Optional[str] = Field(default=None, max_length=32)
+    room_id: Optional[int] = None
+    firmware_version: Optional[str] = Field(default=None, max_length=32)
+    ip_address: Optional[str] = Field(default=None, max_length=64)
+    is_active: Optional[bool] = None
+    config: Optional[dict[str, Any]] = None
+
+
+class RoomCreate(BaseModel):
+    household_id: int
+    name: str = Field(min_length=2, max_length=80)
+    room_type: str = Field(default="general", max_length=40)
+
+
+class RoomUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    room_type: Optional[str] = Field(default=None, max_length=40)
+    is_active: Optional[bool] = None
+
+
+class SensorUpdate(BaseModel):
+    room_id: Optional[int] = None
+    is_active: Optional[bool] = None
+    sensor_type: Optional[str] = Field(default=None, max_length=32)
+
+
+class HostSystemSettings(BaseModel):
+    default_tariff_rate: Optional[float] = Field(default=None, ge=0, le=1000)
+    default_monthly_budget: Optional[float] = Field(default=None, ge=0)
+    default_wastage_power_threshold_w: Optional[float] = Field(default=None, ge=5, le=20000)
+    default_wastage_duration_seconds: Optional[int] = Field(default=None, ge=5, le=3600)
+    auto_start_simulation: Optional[bool] = None
+    sim_tick_seconds: Optional[float] = Field(default=None, ge=1, le=120)
+    login_max_attempts: Optional[int] = Field(default=None, ge=3, le=10)
+    login_lock_minutes: Optional[int] = Field(default=None, ge=1, le=120)
+
+
+# --------------------------------------------------------------------------- #
+# Simulation controls
+# --------------------------------------------------------------------------- #
+class SimulationOccupancy(BaseModel):
+    household_id: Optional[int] = None
+    room_id: int
+    occupied: bool
+
+
+class SimulationResidentMove(BaseModel):
+    household_id: Optional[int] = None
+    resident_id: int
+    room_id: Optional[int] = None
+
+
+class SimulationPowerSpike(BaseModel):
+    household_id: Optional[int] = None
+    room_id: int
+    watts: float = Field(default=1500, ge=50, le=15000)
+    duration_seconds: int = Field(default=60, ge=5, le=3600)
+
+
+class SimulationDisconnect(BaseModel):
+    household_id: Optional[int] = None
+    device_id: str
+    offline: bool = True
+
+
+class SimulationWastage(BaseModel):
+    household_id: Optional[int] = None
+    room_id: int
+    power_w: float = Field(default=450, ge=50, le=15000)
+
+
+class SimulationControl(BaseModel):
+    household_id: Optional[int] = None
+
+
+# --------------------------------------------------------------------------- #
+# Status updates
+# --------------------------------------------------------------------------- #
+class WastageStatusUpdate(BaseModel):
     status: str
-    title: str
-    summary: str
-    reasons: list
-    factors: dict
-    transaction_ids: list
-    model_version: str
-    created_at: datetime
-    updated_at: datetime
+
+    @field_validator("status")
+    @classmethod
+    def _status(cls, value: str) -> str:
+        v = value.lower().strip()
+        if v not in {"open", "acknowledged", "resolved", "dismissed"}:
+            raise ValueError("status must be open, acknowledged, resolved or dismissed")
+        return v
 
 
-class AlertStatusUpdate(BaseModel):
-    status: Literal["open", "reviewing", "escalated", "closed"]
+class RecommendationUpdate(BaseModel):
+    status: str
 
-
-# --------------------------------------------------------------------------- #
-# Simulation
-# --------------------------------------------------------------------------- #
-class ScenarioRequest(BaseModel):
-    scenario: Literal["A", "B", "C", "D", "E", "F", "G", "H"] | None = None
-    scenario_pack: Literal["mixed", "normal", "suspicious", "cross_border"] = "mixed"
-
-
-class SimulationStatus(BaseModel):
-    running: bool
-    paused: bool
-    scenario_pack: str
-    generated: int
-    started_at: str | None
-    interval_seconds: float
-    last_transaction_id: str | None
-    active_scenario: str | None
-
-
-# --------------------------------------------------------------------------- #
-# Assistant
-# --------------------------------------------------------------------------- #
-class ExplainRequest(BaseModel):
-    account_id: str | None = None
-    alert_id: str | None = None
-    transaction_id: str | None = None
-    question: str | None = Field(default=None, max_length=1000)
-
-
-class InvestigateRequest(BaseModel):
-    alert_id: str | None = None
-    account_id: str | None = None
-    question: str = Field(default="Summarise the current investigation.", max_length=1000)
-
-
-class AssistantResponse(BaseModel):
-    answer: str
-    source: Literal["gemini", "local_fallback"]
-    model: str | None = None
-    context_summary: str
-    disclaimer: str
-    generated_at: datetime
-
-
-# --------------------------------------------------------------------------- #
-# Settings
-# --------------------------------------------------------------------------- #
-class RiskWeights(BaseModel):
-    behaviour: float = Field(ge=0, le=1)
-    graph: float = Field(ge=0, le=1)
-    temporal: float = Field(ge=0, le=1)
-    identity: float = Field(ge=0, le=1)
-
-
-class ThresholdSettings(BaseModel):
-    moderate: float = Field(ge=0, le=100)
-    high: float = Field(ge=0, le=100)
-    critical: float = Field(ge=0, le=100)
-    alert_threshold: float = Field(ge=0, le=100)
-
-
-class SettingsUpdate(BaseModel):
-    weights: RiskWeights | None = None
-    thresholds: ThresholdSettings | None = None
-    simulation_interval_seconds: float | None = Field(default=None, ge=0.5, le=60)
-
-
-class SettingsOut(BaseModel):
-    weights: dict[str, float]
-    thresholds: dict[str, float]
-    simulation_interval_seconds: float
-    ai_configured: bool
-    ai_model: str | None
-    database: str
-    environment: str
-    updated_at: datetime | None = None
+    @field_validator("status")
+    @classmethod
+    def _status(cls, value: str) -> str:
+        v = value.lower().strip()
+        if v not in {"active", "applied", "dismissed"}:
+            raise ValueError("status must be active, applied or dismissed")
+        return v

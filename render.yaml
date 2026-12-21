@@ -1,84 +1,107 @@
-# Render Blueprint: https://render.com/docs/blueprint-spec
+# Render Blueprint for WattWise Smart Home Energy Monitoring.
+# Creates (1) a managed PostgreSQL database and (2) the FastAPI web service.
 #
-# Two services plus a database:
-#   trustnet-api  - FastAPI + scikit-learn/XGBoost, seeded and trained on first boot
-#   trustnet-web  - static Vite build of the operations console
-#   trustnet-db   - managed PostgreSQL
+# How to use:
+#   1. Push this repository to GitHub.
+#   2. Render Dashboard -> New -> Blueprint -> select the repository.
+#   3. Fill the environment variables marked `sync: false` (HOST_EMAIL,
+#      HOST_PASSWORD, RESEND_API_KEY, EMAIL_FROM, FRONTEND_ORIGIN).
+#   4. After the first deploy, open the frontend on Vercel, sign in as host,
+#      and check Settings / Overview for system health.
 #
-# Values marked `sync: false` are prompted for in the Render dashboard and must not
-# be committed. GEMINI_API_KEY is optional: without it the assistant uses the
-# deterministic local explainer.
+# Notes:
+#   • The backend creates any missing tables on startup (SQLAlchemy metadata),
+#     so no separate migration step is required for a fresh database.
+#   • Free instances sleep after inactivity; the first request may take ~50s.
+#   • Production requires IOT_API_KEY for hardware ingestion, EMAIL_* for OTP
+#     delivery, and HOST_EMAIL/HOST_PASSWORD for the owner account.
+
 databases:
-  - name: trustnet-db
-    databaseName: trustnet
-    user: trustnet
+  - name: smart-home-energy-db
+    databaseName: smart_home_energy
+    user: smart_home_app
     plan: free
+    postgresMajorVersion: "16"
 
 services:
   - type: web
-    name: trustnet-api
+    name: smart-home-energy-api
     runtime: python
     plan: free
+    region: singapore
     rootDir: backend
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /api/health
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers
+    healthCheckPath: /health
+    autoDeployTrigger: commit
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.12.6
-      - key: ENVIRONMENT
-        value: production
       - key: DATABASE_URL
         fromDatabase:
-          name: trustnet-db
+          name: smart-home-energy-db
           property: connectionString
+
+      # ── Core ──────────────────────────────────────────────────────────────
+      - key: ENVIRONMENT
+        value: production
       - key: SECRET_KEY
         generateValue: true
-      - key: BOOTSTRAP_EMAIL
-        sync: false
-      - key: BOOTSTRAP_PASSWORD
-        sync: false
-      - key: BOOTSTRAP_ROLE
-        value: admin
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GEMINI_MODEL
-        value: gemini-2.0-flash
+      - key: API_DOCS_ENABLED
+        value: "true"
+      - key: ALLOW_ORIGIN_REGEX
+        value: "https://[a-z0-9-]+\\.vercel\\.app"
+      # Set to the Vercel production URL, e.g. https://smart-home-energy.vercel.app
       - key: FRONTEND_ORIGIN
         sync: false
-      - key: ALLOW_REGISTRATION
-        value: true
-      - key: REQUIRE_EMAIL_VERIFICATION
-        value: true
-      # Outbound mail goes over an HTTPS API: free instances cannot reach SMTP
-      # ports. Add the credential for any one provider and it is used automatically.
-      - key: EMAIL_PROVIDER
+      - key: EXTRA_ORIGINS
+        value: ""
+      - key: COOKIE_SAMESITE
+        value: "none"
+      - key: COOKIE_SECURE
+        value: "true"
+
+      # ── Host owner bootstrap (no public host registration) ───────────────
+      - key: HOST_EMAIL
         sync: false
+      - key: HOST_PASSWORD
+        sync: false
+      - key: HOST_NAME
+        value: "Platform Owner"
+      - key: ALLOW_REGISTRATION
+        value: "true"
+
+      # ── Email OTP delivery ────────────────────────────────────────────────
+      # Without a configured provider, production OTP delivery fails closed.
+      - key: EMAIL_PROVIDER
+        value: "resend"
       - key: EMAIL_FROM
         sync: false
       - key: EMAIL_FROM_NAME
-        value: Global TrustNet
-      - key: SMTP2GO_API_KEY
-        sync: false
-      - key: MAILJET_API_KEY
-        sync: false
-      - key: MAILJET_API_SECRET
-        sync: false
-      - key: SENDGRID_API_KEY
-        sync: false
-      - key: BREVO_API_KEY
+        value: "WattWise Smart Energy"
+      - key: RESEND_API_KEY
         sync: false
 
-  - type: web
-    name: trustnet-web
-    runtime: static
-    rootDir: frontend
-    buildCommand: npm ci && npm run build
-    staticPublishPath: ./dist
-    envVars:
-      - key: VITE_API_URL
-        sync: false
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
+      # ── IoT ingestion ─────────────────────────────────────────────────────
+      - key: IOT_API_KEY
+        generateValue: true
+      - key: MQTT_ENABLED
+        value: "false"
+      - key: MQTT_TOPIC_PREFIX
+        value: "home"
+
+      # ── Simulation & energy defaults ──────────────────────────────────────
+      - key: AUTO_START_SIMULATION
+        value: "true"
+      - key: SIM_TICK_SECONDS
+        value: "4"
+      - key: SEED_DEMO_DATA
+        value: "true"
+      - key: DEFAULT_TARIFF_RATE
+        value: "7.5"
+      - key: DEFAULT_CURRENCY
+        value: "INR"
+      - key: DEFAULT_MONTHLY_BUDGET
+        value: "3000"
+      - key: WASTAGE_POWER_THRESHOLD_W
+        value: "80"
+      - key: WASTAGE_DURATION_SECONDS
+        value: "45"

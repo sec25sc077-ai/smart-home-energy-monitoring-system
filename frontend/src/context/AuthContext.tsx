@@ -1,124 +1,130 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
-import { api, clearSession, ENDPOINTS, getStoredUser, getToken, setSession } from "../lib/api";
-import type { User } from "../lib/types";
+  api,
+  refreshSession,
+  setAccessToken,
+  setRefreshFallback,
+  type AuthSession,
+  type AuthUser,
+} from "../lib/api";
 
-interface LoginResponse {
-  token?: string | null;
-  user: User;
+export interface RegistrationOtpResult {
+  message: string;
+  email: string;
+  email_masked: string;
+  delivery: string;
+  delivery_error?: string | null;
   expires_in: number;
-  mfa_required?: boolean;
-  challenge?: string | null;
-}
-
-interface LoginResult {
-  mfaRequired: boolean;
+  resend_after: number;
+  dev_code?: string | null;
+  otp_required: boolean;
   challenge?: string;
+  already_verified?: boolean;
 }
 
-type Portal = "host" | "user";
+export interface LoginResult {
+  session?: AuthSession;
+  otpRequired?: boolean;
+  otp?: RegistrationOtpResult;
+}
 
 interface AuthContextValue {
-  user: User | null;
-  token: string | null;
-  loading: boolean;
-  login: (email: string, password: string, portal?: Portal) => Promise<LoginResult>;
-  completeMfa: (challenge: string, code: string) => Promise<void>;
-  adoptSession: (response: LoginResponse) => void;
-  logout: () => void;
-  hasRole: (minimum: "analyst" | "senior_analyst" | "admin") => boolean;
+  user: AuthUser | null;
+  ready: boolean;
+  login: (email: string, password: string) => Promise<AuthSession>;
+  hostLogin: (email: string, password: string) => Promise<RegistrationOtpResult>;
+  hostVerifyOtp: (challenge: string, code: string) => Promise<AuthSession>;
+  adoptSession: (session: AuthSession) => void;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 }
-
-const ROLE_RANK: Record<string, number> = { analyst: 1, senior_analyst: 2, admin: 3 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => getStoredUser<User>());
-  const [token, setToken] = useState<string | null>(() => getToken());
-  const [loading, setLoading] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [ready, setReady] = useState(false);
+
+  const adoptSession = useCallback((session: AuthSession) => {
+    setAccessToken(session.access_token);
+    if (session.refresh_token) setRefreshFallback(session.refresh_token);
+    setUser(session.user);
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const session = await refreshSession();
+      if (cancelled) return;
+      if (session) {
+        setUser(session.user);
+      } else {
+        setAccessToken(null);
+        setRefreshFallback(null);
+      }
+      setReady(true);
+    })();
     const onUnauthorized = () => {
       setUser(null);
-      setToken(null);
+      setAccessToken(null);
     };
-    window.addEventListener("trustnet:unauthorized", onUnauthorized);
-    return () => window.removeEventListener("trustnet:unauthorized", onUnauthorized);
+    window.addEventListener("ww:unauthorized", onUnauthorized);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("ww:unauthorized", onUnauthorized);
+    };
   }, []);
 
-  const adoptSession = useCallback((response: LoginResponse) => {
-    if (!response.token) return;
-    setSession(response.token, response.user);
-    setUser(response.user);
-    setToken(response.token);
+  const login = useCallback(async (email: string, password: string) => {
+    const session = await api<AuthSession>("/auth/login", { method: "POST", body: { email, password } });
+    adoptSession(session);
+    return session;
+  }, [adoptSession]);
+
+  const hostLogin = useCallback(async (email: string, password: string) => {
+    const data = await api<RegistrationOtpResult>("/auth/host/login", { method: "POST", body: { email, password } });
+    return data;
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string, portal: Portal = "user"): Promise<LoginResult> => {
-      setLoading(true);
-      try {
-        const response = await api<LoginResponse>(ENDPOINTS.login, {
-          method: "POST",
-          body: { email, password, portal },
-        });
-        if (response.mfa_required && response.challenge) {
-          return { mfaRequired: true, challenge: response.challenge };
-        }
-        adoptSession(response);
-        return { mfaRequired: false };
-      } finally {
-        setLoading(false);
-      }
-    },
-    [adoptSession]
-  );
-
-  const completeMfa = useCallback(
+  const hostVerifyOtp = useCallback(
     async (challenge: string, code: string) => {
-      setLoading(true);
-      try {
-        const response = await api<LoginResponse>(ENDPOINTS.mfaVerify, {
-          method: "POST",
-          body: { challenge, code },
-        });
-        adoptSession(response);
-      } finally {
-        setLoading(false);
-      }
+      const session = await api<AuthSession>("/auth/host/verify-otp", { method: "POST", body: { challenge, code } });
+      adoptSession(session);
+      return session;
     },
     [adoptSession]
   );
 
-  const logout = useCallback(() => {
-    clearSession();
+  const logout = useCallback(async () => {
+    try {
+      await api("/auth/logout", { method: "POST", body: {} });
+    } catch {
+      /* the local session is cleared regardless */
+    }
+    setAccessToken(null);
+    setRefreshFallback(null);
     setUser(null);
-    setToken(null);
   }, []);
 
-  const hasRole = useCallback(
-    (minimum: "analyst" | "senior_analyst" | "admin") =>
-      (ROLE_RANK[user?.role || ""] || 0) >= ROLE_RANK[minimum],
-    [user]
-  );
+  const refreshUser = useCallback(async () => {
+    try {
+      const me = await api<AuthUser & { household?: unknown; resident?: unknown }>("/auth/me");
+      setUser((prev) => ({ ...(prev || ({} as AuthUser)), ...me }));
+    } catch {
+      /* ignore profile refresh errors */
+    }
+  }, []);
 
   const value = useMemo(
-    () => ({ user, token, loading, login, completeMfa, adoptSession, logout, hasRole }),
-    [user, token, loading, login, completeMfa, adoptSession, logout, hasRole]
+    () => ({ user, ready, login, hostLogin, hostVerifyOtp, adoptSession, logout, refreshUser }),
+    [user, ready, login, hostLogin, hostVerifyOtp, adoptSession, logout, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error("useAuth must be used within AuthProvider");
-  return context;
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
+  return ctx;
 }

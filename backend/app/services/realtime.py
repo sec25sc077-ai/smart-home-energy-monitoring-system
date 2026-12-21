@@ -1,52 +1,84 @@
-"""WebSocket connection manager for live dashboard updates."""
+"""WebSocket fan-out for live dashboard updates.
+
+Events are JSON objects: {"type": "...", "household_id": <int|null>, "payload": {...}}.
+Resident connections receive only their household's events; host connections
+receive every household.
+"""
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
+import threading
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import WebSocket
 
-logger = logging.getLogger("trustnet.realtime")
+logger = logging.getLogger("smarthome.realtime")
 
 
-class ConnectionManager:
+@dataclass
+class Connection:
+    websocket: WebSocket
+    household_id: int | None  # None = host (all households)
+    role: str
+
+
+class RealtimeHub:
     def __init__(self) -> None:
-        self.active: set[WebSocket] = set()
-        self._lock = asyncio.Lock()
+        self._connections: list[Connection] = []
+        self._lock = threading.Lock()
+        self._loop: asyncio.AbstractEventLoop | None = None
 
-    async def connect(self, websocket: WebSocket) -> None:
+    def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
+        self._loop = loop
+
+    async def connect(self, websocket: WebSocket, household_id: int | None, role: str) -> None:
         await websocket.accept()
-        async with self._lock:
-            self.active.add(websocket)
-        logger.info("Dashboard client connected (%d active)", len(self.active))
+        with self._lock:
+            self._connections.append(Connection(websocket=websocket, household_id=household_id, role=role))
 
-    async def disconnect(self, websocket: WebSocket) -> None:
-        async with self._lock:
-            self.active.discard(websocket)
-        logger.info("Dashboard client disconnected (%d active)", len(self.active))
+    def disconnect(self, websocket: WebSocket) -> None:
+        with self._lock:
+            self._connections = [c for c in self._connections if c.websocket is not websocket]
 
-    async def broadcast(self, event_type: str, payload: Any) -> None:
-        if not self.active:
+    async def broadcast(self, event: dict[str, Any]) -> None:
+        target_household = event.get("household_id")
+        message = json.dumps(event, default=str)
+        with self._lock:
+            connections = list(self._connections)
+        dead: list[WebSocket] = []
+        for conn in connections:
+            if conn.household_id is not None and target_household is not None and conn.household_id != target_household:
+                continue
+            try:
+                await conn.websocket.send_text(message)
+            except Exception:  # noqa: BLE001 - client vanished
+                dead.append(conn.websocket)
+        if dead:
+            with self._lock:
+                self._connections = [c for c in self._connections if c.websocket not in dead]
+
+    def publish(self, event_type: str, household_id: int | None, payload: dict[str, Any]) -> None:
+        """Thread-safe publish from sync code (simulation, MQTT thread, ingest)."""
+        event = {"type": event_type, "household_id": household_id, "payload": payload}
+        loop = self._loop
+        if loop is None or not loop.is_running():
             return
-        message = json.dumps(
-            {
-                "type": event_type,
-                "data": payload,
-                "sent_at": datetime.now(timezone.utc).isoformat(),
-            },
-            default=str,
-        )
-        async with self._lock:
-            sockets = list(self.active)
-        results = await asyncio.gather(
-            *(socket.send_text(message) for socket in sockets), return_exceptions=True
-        )
-        for socket, result in zip(sockets, results):
-            if isinstance(result, Exception):
-                await self.disconnect(socket)
+        try:
+            asyncio.run_coroutine_threadsafe(self.broadcast(event), loop)
+        except Exception:  # noqa: BLE001
+            logger.debug("Could not schedule realtime event %s", event_type)
+
+    @property
+    def connection_count(self) -> int:
+        with self._lock:
+            return len(self._connections)
 
 
-manager = ConnectionManager()
+hub = RealtimeHub()
+
+
+def publish(event_type: str, household_id: int | None, payload: dict[str, Any]) -> None:
+    hub.publish(event_type, household_id, payload)

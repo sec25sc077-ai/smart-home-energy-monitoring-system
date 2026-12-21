@@ -1,44 +1,78 @@
+# Local full-stack stack: PostgreSQL + FastAPI backend + Vite dev frontend.
+# Usage:
+#   cp .env.example .env            # then edit HOST_EMAIL / HOST_PASSWORD / SECRET_KEY
+#   docker compose up --build
+#   open http://localhost:5173      # frontend (proxying /auth, /host, ... to backend)
+#   backend docs: http://localhost:8012/docs   health: http://localhost:8012/health
+#
+# For a production-like run use Render (backend + managed Postgres) and Vercel
+# (frontend) instead; see docs/DEPLOYMENT.md.
+
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: trustnet
-      POSTGRES_PASSWORD: trustnet
-      POSTGRES_DB: trustnet
+      POSTGRES_DB: smart_home_energy
+      POSTGRES_USER: smart_home
+      POSTGRES_PASSWORD: smart_home_dev_password_change_me
     volumes:
-      - trustnet_pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
+      # Optional: apply the schema DDL on first start (the backend also creates
+      # missing tables itself on startup).
+      - ./database/migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U trustnet -d trustnet"]
+      test: ["CMD-SHELL", "pg_isready -U smart_home -d smart_home_energy"]
       interval: 5s
       timeout: 5s
       retries: 12
-
-  api:
-    build:
-      context: ./backend
-    environment:
-      DATABASE_URL: postgresql+psycopg://trustnet:trustnet@db:5432/trustnet
-      SECRET_KEY: ${SECRET_KEY:-local-docker-secret-change-me}
-      FRONTEND_ORIGIN: http://localhost:8080
-      EXTRA_ORIGINS: http://127.0.0.1:8080,http://localhost:5173
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
-      ENVIRONMENT: docker
     ports:
-      - "8011:8011"
+      - "5432:5432"
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
-
-  web:
-    build:
-      context: ./frontend
-      args:
-        VITE_API_URL: ""
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql+psycopg://smart_home:smart_home_dev_password_change_me@db:5432/smart_home_energy
+      FRONTEND_ORIGIN: http://localhost:5173
+      EXTRA_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+      SECRET_KEY: ${SECRET_KEY:-dev-only-change-me-in-production}
+      HOST_EMAIL: ${HOST_EMAIL:-owner@example.com}
+      HOST_PASSWORD: ${HOST_PASSWORD:-ChangeMeHost#2026}
+      HOST_NAME: ${HOST_NAME:-Platform Owner}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-WattWise Smart Energy}
+      IOT_API_KEY: ${IOT_API_KEY:-}
+      AUTO_START_SIMULATION: ${AUTO_START_SIMULATION:-true}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      PORT: 8012
     ports:
-      - "8080:80"
+      - "8012:8012"
+
+  frontend:
+    image: node:20-alpine
+    working_dir: /app
+    restart: unless-stopped
     depends_on:
-      - api
+      - backend
+    environment:
+      VITE_DEV_BACKEND: http://backend:8012
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173"
+    ports:
+      - "5173:5173"
 
 volumes:
-  trustnet_pgdata:
+  pgdata:
+  frontend_node_modules:

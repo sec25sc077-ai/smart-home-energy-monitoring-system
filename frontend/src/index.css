@@ -6,30 +6,29 @@
   :root {
     color-scheme: dark;
   }
-
   * {
     -webkit-tap-highlight-color: transparent;
   }
-
   html,
   body,
   #root {
-    height: 100%;
+    min-height: 100%;
   }
-
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-void text-paper font-body antialiased;
     background-image:
-      radial-gradient(1200px 600px at 78% -10%, rgba(0, 200, 120, 0.12), transparent 60%),
-      radial-gradient(900px 500px at 5% 110%, rgba(22, 74, 54, 0.25), transparent 65%);
+      radial-gradient(1100px 560px at 82% -8%, rgba(22, 119, 255, 0.16), transparent 62%),
+      radial-gradient(900px 520px at 0% 100%, rgba(0, 207, 255, 0.08), transparent 65%);
     background-attachment: fixed;
+    overflow-x: hidden;
   }
-
   ::selection {
-    background: rgba(57, 255, 136, 0.25);
-    color: #e8f5ed;
+    background: rgba(22, 119, 255, 0.35);
+    color: #f8fafc;
   }
-
   ::-webkit-scrollbar {
     width: 9px;
     height: 9px;
@@ -38,79 +37,101 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(57, 255, 136, 0.16);
+    background: rgba(115, 191, 255, 0.2);
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(57, 255, 136, 0.3);
+    background: rgba(115, 191, 255, 0.36);
   }
-
   input,
   select,
   textarea,
   button {
     font: inherit;
   }
-
-  input[type="range"] {
-    accent-color: #39ff88;
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.75) sepia(1) saturate(5) hue-rotate(185deg);
+    cursor: pointer;
   }
 }
 
 @layer components {
   .glass {
-    @apply relative rounded-2xl border border-white/[0.06] bg-white/[0.025] shadow-panel backdrop-blur-xl;
+    @apply relative rounded-2xl border border-ice/10 bg-panel/70 shadow-panel backdrop-blur-xl;
   }
-
   .glass::before {
     content: "";
     @apply pointer-events-none absolute inset-0 rounded-2xl;
-    background: linear-gradient(160deg, rgba(232, 245, 237, 0.05), transparent 38%);
+    background: linear-gradient(155deg, rgba(115, 191, 255, 0.08), transparent 40%);
   }
-
-  .grid-bg {
-    background-image:
-      linear-gradient(rgba(57, 255, 136, 0.045) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(57, 255, 136, 0.045) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: radial-gradient(circle at 50% 40%, black 30%, transparent 78%);
+  .glass-hover {
+    @apply transition duration-200 hover:border-electric/40 hover:shadow-glow;
   }
-
-  .label {
-    @apply font-mono text-[10px] uppercase tracking-[0.18em] text-mist;
+  .card-pad {
+    @apply p-4 sm:p-5;
   }
-
   .field {
-    @apply w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-paper outline-none transition placeholder:text-mist/60 focus:border-neon/50 focus:ring-2 focus:ring-neon/15;
+    @apply w-full rounded-xl border border-ice/15 bg-void/70 px-3.5 py-2.5 text-sm text-paper outline-none transition placeholder:text-muted/50 focus:border-electric/70 focus:ring-2 focus:ring-electric/20;
   }
-
+  .field-error {
+    @apply border-crit/70 focus:border-crit focus:ring-crit/20;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-medium uppercase tracking-[0.12em] text-muted;
+  }
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan/60 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-gradient-to-r from-electric to-cyan text-white shadow-glow hover:brightness-110 active:scale-[0.98];
+  }
+  .btn-secondary {
+    @apply btn border border-ice/20 bg-panel/70 text-paper hover:border-electric/50 hover:bg-panel;
+  }
+  .btn-ghost {
+    @apply btn text-muted hover:bg-ice/10 hover:text-paper;
+  }
+  .btn-danger {
+    @apply btn border border-crit/40 bg-crit/10 text-crit hover:bg-crit/20;
+  }
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider;
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide;
   }
-
-  .table-head {
-    @apply font-mono text-[10px] uppercase tracking-[0.16em] text-mist;
+  .table-wrap {
+    @apply overflow-x-auto rounded-xl border border-ice/10;
   }
-
-  .hover-row {
-    @apply transition-colors hover:bg-neon/[0.04];
+  .table-base {
+    @apply w-full min-w-[640px] text-left text-sm;
   }
-
-  .neon-divider {
-    background: linear-gradient(90deg, transparent, rgba(57, 255, 136, 0.35), transparent);
-    height: 1px;
+  .table-base thead th {
+    @apply whitespace-nowrap border-b border-ice/10 bg-deep/70 px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted;
   }
-
+  .table-base tbody td {
+    @apply border-b border-ice/[0.06] px-3 py-2.5 align-middle;
+  }
+  .table-base tbody tr {
+    @apply transition-colors hover:bg-electric/[0.05];
+  }
   .skeleton {
-    @apply rounded bg-white/[0.05];
-    background-image: linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.02) 0px,
-      rgba(57, 255, 136, 0.08) 60px,
-      rgba(255, 255, 255, 0.02) 120px
-    );
+    @apply rounded-lg bg-ice/[0.06];
+    background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0px, rgba(115, 191, 255, 0.11) 60px, rgba(255, 255, 255, 0.02) 120px);
     background-size: 500px 100%;
     animation: shimmer 1.6s linear infinite;
+  }
+  .nav-link {
+    @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted transition hover:bg-electric/10 hover:text-paper;
+  }
+  .nav-link-active {
+    @apply bg-gradient-to-r from-electric/25 to-cyan/10 text-paper shadow-[inset_2px_0_0_0_#00CFFF];
+  }
+  .section-title {
+    @apply font-display text-xl font-semibold tracking-tight text-paper sm:text-2xl;
+  }
+  .kbd {
+    @apply rounded border border-ice/20 bg-void/70 px-1.5 py-0.5 font-mono text-[10px] text-ice;
   }
 }
 
@@ -122,8 +143,5 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
-  }
-  .grid-bg {
-    animation: none !important;
   }
 }

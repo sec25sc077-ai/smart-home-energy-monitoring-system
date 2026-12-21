@@ -126,7 +126,7 @@ smart-home-energy-monitoring-system/
 ## 1. Clone the repository
 
 ```bash
-git clone https://github.com/<owner>/smart-home-energy-monitoring-system.git
+git clone https://github.com/sec25sc077-ai/smart-home-energy-monitoring-system.git
 cd smart-home-energy-monitoring-system
 ```
 

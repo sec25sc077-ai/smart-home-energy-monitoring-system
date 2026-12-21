@@ -19,6 +19,22 @@ energy-saving recommendations.
 | Hardware | ESP32, PZEM-004T v3, HC-SR501 PIR, BLE wearable bands/tags, edge gateway with offline buffer |
 | Deployment | Vercel (frontend), Render (backend + managed PostgreSQL) |
 
+### Live deployment
+
+| Item | URL |
+|---|---|
+| Frontend (Vercel) | https://smart-home-energy-monitoring-system.vercel.app |
+| Backend API (Render) | https://smart-home-energy-api-lt61.onrender.com (health: `/health`, docs: `/docs`) |
+| Source code (GitHub) | https://github.com/sec25sc077-ai/smart-home-energy-monitoring-system |
+
+Status checked on 2026-12-21: `/health` reports `environment: production`,
+database `postgresql` connected, and `email.configured: false`. The frontend
+loads and nested routes return the app on refresh. **Email OTP is not yet
+active in production** — no email provider key is configured, so the app fails
+closed (no codes are shown and register/login cannot complete). Add
+`RESEND_API_KEY` and `EMAIL_FROM` on Render to turn real OTP on. The Render free
+web service sleeps when idle, so the first request can take about 50 seconds.
+
 ## Repository structure
 
 ```
@@ -288,6 +304,10 @@ PostgreSQL or OTP delivery.
 4. Deploy; automatic deployments follow pushes to the production branch.
 5. Set the resulting Vercel URL as `FRONTEND_ORIGIN` on Render.
 
+Deployed instance: https://smart-home-energy-monitoring-system.vercel.app
+(project `smart-home-energy-monitoring-system`, root `frontend`,
+`VITE_API_URL=https://smart-home-energy-api-lt61.onrender.com`).
+
 ## 11. Deploy the backend to Render
 
 1. Push the repository (contains `render.yaml`).
@@ -295,6 +315,10 @@ PostgreSQL or OTP delivery.
 3. Render provisions PostgreSQL `smart-home-energy-db` and the web service `smart-home-energy-api` (root `backend`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers`, health check `/health`, `SECRET_KEY` and `IOT_API_KEY` generated).
 4. For a manual service use the settings in `docs/DEPLOYMENT.md` §2 Option B.
 5. Production requires `IOT_API_KEY` for hardware ingestion; OTP email requires a configured provider (see §5 above).
+
+Deployed instance: https://smart-home-energy-api-lt61.onrender.com (service
+`smart-home-energy-api`, region oregon, free plan, PostgreSQL
+`smart-home-energy-db`).
 
 ## 12. Verify the production application
 
@@ -307,7 +331,9 @@ controls work; CSV/PDF reports download.
 
 > **Only state that production OTP works after a real delivered email has been
 > verified on the deployed backend.** Deployment URLs and live status are
-> reported separately once actually deployed.
+> reported separately once actually deployed. On 2026-12-21 the frontend and
+> backend are deployed and connected to PostgreSQL; production OTP email is not
+> yet verified because no email provider is configured.
 
 ## API overview
 

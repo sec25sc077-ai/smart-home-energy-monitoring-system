@@ -13,6 +13,26 @@ Browser ──HTTPS──▶ Vercel (React/Vite static build, SPA rewrites)
 Secrets live only in the Render Environment tab (backend) and Vercel project
 settings (frontend build variable). Nothing secret is committed.
 
+## Live deployment (checked 2026-12-21)
+
+| Item | Value |
+|---|---|
+| Frontend | https://smart-home-energy-monitoring-system.vercel.app |
+| Backend | https://smart-home-energy-api-lt61.onrender.com |
+| Backend project | Render service `smart-home-energy-api` (region oregon, free plan) |
+| Database | Render PostgreSQL `smart-home-energy-db` (same region, internal URL) |
+| Frontend project | Vercel `smart-home-energy-monitoring-system`, root `frontend`, `VITE_API_URL` set at build time |
+| Source | https://github.com/sec25sc077-ai/smart-home-energy-monitoring-system |
+
+Verified: `/health` shows `database.engine: postgresql`, `connected: true`, and
+`email.configured: false`; `/public/stats` shows the demo household and rooms;
+the landing page and nested routes (`/host/login`, `/app`) return the app over
+HTTPS on refresh; CORS allows the Vercel origin and rejects other origins.
+
+Not yet configured: the email OTP provider (`RESEND_API_KEY`, `EMAIL_FROM`).
+Production fails closed until it is set, so register/login OTP email is not
+verified yet. `FRONTEND_ORIGIN` is set to the Vercel production URL.
+
 ## 1. GitHub repository
 
 ```bash
